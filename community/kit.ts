@@ -26,6 +26,8 @@ export interface Move {
 }
 
 export interface Game {
+  /** The side of the player whose page this is. Null when it isn't known, or when they played themselves. */
+  readonly player: Color | null;
   readonly moves: readonly Move[];
   readonly winner: Color | 'draw' | null;
   /** PGN headers by name, such as headers.TimeControl. Any of them can be missing. */
@@ -60,6 +62,8 @@ export interface Example {
   /** Moves in standard notation, such as '1. e4 e5 2. Nf3'. */
   moves: string;
   result?: '1-0' | '0-1' | '1/2-1/2';
+  /** Which side the page's player had. White unless you say otherwise. */
+  player?: Color | null;
   headers?: Record<string, string>;
   /** Exactly the counters this one game must produce, worked out by hand. */
   counts: Record<string, number>;
@@ -112,6 +116,23 @@ type EngineMove = {
 const at = <T>(map: Record<string, T>, key: string): T | undefined =>
   Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
 
+/**
+ * Records in a game's PGN which side `username` had. Done once, right after that account's games are
+ * downloaded, so it stays right when several accounts are analyzed together.
+ */
+export function markPlayer(pgn: string, username: string): string {
+  const name = (side: string) => new RegExp(`^\\[${side} "(.*)"\\]\\r?$`, 'm').exec(pgn)?.[1].toLowerCase();
+  const wanted = username.trim().toLowerCase();
+  const white = name('White') === wanted, black = name('Black') === wanted;
+  const clean = pgn.replace(/^\[PlayerSide ".*"\]\r?\n/gm, '');
+  return white === black ? clean : clean.replace(/^\[White "/m, `[PlayerSide "${white ? 'white' : 'black'}"]\n[White "`);
+}
+
+/** The side markPlayer recorded, read back from a game's header lines. */
+export function playerSide(metadata: readonly string[] = []): Color | null {
+  return metadata.includes('[PlayerSide "white"]') ? 'white' : metadata.includes('[PlayerSide "black"]') ? 'black' : null;
+}
+
 /** Converts either repo's replay of a game into the view analyses see. Frozen, so no analysis can affect another. */
 export function toGame(history: readonly { readonly move: EngineMove }[], metadata: readonly string[] = []): Game {
   const headers: Record<string, string> = Object.create(null);
@@ -136,7 +157,7 @@ export function toGame(history: readonly { readonly move: EngineMove }[], metada
   }));
   const winner = headers.Result === '1-0' ? 'white' : headers.Result === '0-1' ? 'black'
     : headers.Result === '1/2-1/2' ? 'draw' : null;
-  return Object.freeze({ moves: Object.freeze(moves), winner, headers: Object.freeze(headers) });
+  return Object.freeze({ player: playerSide(metadata), moves: Object.freeze(moves), winner, headers: Object.freeze(headers) });
 }
 
 /** Runs every analysis over one batch of games. One that throws is dropped and never affects the rest. */
@@ -190,6 +211,24 @@ export function mergeRuns(runs: readonly (SavedAll | undefined)[]): SavedAll {
   return merged;
 }
 
+/** Throws unless a card is one the site can draw. */
+export function validateCard(card: Card): Card {
+  const good = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n >= 0;
+  const text = (value: unknown) => typeof value === 'string' && value.length > 0 && value.length <= 60;
+  if (card.kind === 'number') {
+    if (typeof card.value !== 'number' || !Number.isFinite(card.value) || !text(card.label))
+      throw new Error('A number card needs a finite value and a label of up to 60 characters');
+  } else if (card.kind === 'bars') {
+    if (!Array.isArray(card.bars) || !card.bars.length || card.bars.length > 12 || !card.bars.every(b => good(b.value) && text(b.label)))
+      throw new Error('Bars need 1 to 12 labels, each with a value of 0 or more');
+  } else if (card.kind === 'board') {
+    if (!card.squares || typeof card.squares !== 'object' || !text(card.unit) ||
+        !Object.entries(card.squares).every(([sq, n]) => SQUARE.test(sq) && good(n)))
+      throw new Error('A board needs a unit, and squares such as e4 with values of 0 or more');
+  } else throw new Error('A card is a number, bars or a board');
+  return card;
+}
+
 /** The card for saved totals, or null if there is nothing valid to show. */
 export function cardFor(analysis: Analysis, saved: Saved | undefined, games: number): Card | null {
   if (!saved || saved.version !== analysis.version) return null;
@@ -199,12 +238,5 @@ export function cardFor(analysis: Analysis, saved: Saved | undefined, games: num
     get: key => at(saved.counts, key) ?? 0,
     entries: () => Object.entries(saved.counts).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)),
   });
-  if (!card) return null;
-  const good = (n: number) => Number.isFinite(n) && n >= 0;
-  if (card.kind === 'number' && !Number.isFinite(card.value)) throw new Error('The number is not finite');
-  if (card.kind === 'bars' && (!card.bars.length || card.bars.length > 12 || !card.bars.every(b => good(b.value))))
-    throw new Error('Bars need 1 to 12 values of 0 or more');
-  if (card.kind === 'board' && !Object.entries(card.squares).every(([sq, n]) => SQUARE.test(sq) && good(n)))
-    throw new Error('A board needs squares such as e4 with values of 0 or more');
-  return card;
+  return card && validateCard(card);
 }

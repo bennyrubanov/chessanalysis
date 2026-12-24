@@ -5,14 +5,16 @@ Have an idea for a silly (or serious) chess statistic? Write it as one small fil
 on [chessis.fun](https://www.chessis.fun) with your GitHub name on it. You don't need access to the
 site's code.
 
-Only have the idea? [Open an issue](https://github.com/bennyrubanov/chessanalysis/issues/new?template=analysis-idea.md).
+Only have the idea? [Suggest it on the site](https://www.chessis.fun/community#suggest), no account needed, or
+[open an issue](https://github.com/bennyrubanov/chessanalysis/issues/new?template=analysis-idea.md). We build the ones Benny picks.
 
 ## Write one
 
 1. Fork this repo and run `npm install`.
 2. Copy [`analyses/checkmate-squares.ts`](analyses/checkmate-squares.ts) to `analyses/your-idea.ts`.
-3. Run `npm run community`. It checks your file and prints your card for 158 real games.
-4. Open a pull request. The same check runs there, and its summary shows the card.
+3. Run `npm run community`. It checks your file and prints your card for 158 sample games.
+   See it for your own latest games with `npm run community -- --lichess yourname` or `-- --chesscom yourname`.
+4. Open a pull request. The same check runs there, and a comment shows a picture of your card.
 
 An analysis has two parts:
 
@@ -22,7 +24,8 @@ An analysis has two parts:
   The site draws it, so your card matches the rest of the page in light and dark mode.
 
 [`kit.ts`](kit.ts) lists everything a game contains: each move's piece, squares, captures, checks,
-castling and promotion, plus the PGN headers.
+castling and promotion, plus the PGN headers. `game.player` is the side of the player whose page it is, so you can
+count what *they* did: `move.color === player`. It is `null` when unknown, and those games should usually be skipped.
 
 ## Rules
 
@@ -34,7 +37,7 @@ castling and promotion, plus the PGN headers.
 - **At most 80 counters** and 1 ms per game.
 - **Raise `version`** when you change what an existing analysis counts, so old and new results are never mixed.
 
-Player pages cover every game of that player, both sides of the board. A page gets your card the next time that
+A page gets your card the next time that
 player is analyzed. Contributions are under this repo's MIT licence.
 
 ## How it reaches the site

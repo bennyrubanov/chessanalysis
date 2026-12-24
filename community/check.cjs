@@ -99,7 +99,8 @@ function checkAll({ dir, load, kit, replay }) {
     // Twice, the second time backwards: an analysis that remembers earlier games gives a different answer.
     [...examples, ...[...examples].reverse()].forEach(({ example, i }) => {
       try {
-        const metadata = Object.entries({ Site: 'https://lichess.org/example', Result: example.result ?? '*', ...example.headers })
+        const metadata = Object.entries({ Site: 'https://lichess.org/example', Result: example.result ?? '*',
+          ...(example.player === null ? {} : { PlayerSide: example.player ?? 'white' }), ...example.headers })
           .map(([key, value]) => `[${key} "${value}"]`);
         const game = kit.toGame(replay(example.moves, metadata), metadata);
         let error;

@@ -22,3 +22,10 @@ jobs:
           node-version: 22
       - run: npm ci --ignore-scripts
       - run: npm run community
+        env:
+          CARDS_FILE: ${{ runner.temp }}/cards.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cards
+          path: ${{ runner.temp }}/cards.json
+          retention-days: 3

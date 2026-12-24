@@ -8,6 +8,8 @@ process.env.TS_NODE_COMPILER_OPTIONS = JSON.stringify({ module: 'commonjs' });
 require('ts-node/register/transpile-only');
 const { Chess } = require('../src/cjsmin/chess');
 const kit = require('./kit');
+const { sampleGames, chesscomGames, lichessGames } = require('./games.cjs');
+const { commentFor } = require('./comment.cjs');
 const { codeProblems, checkAll } = require('./check.cjs');
 
 const chess = new Chess();
@@ -102,4 +104,47 @@ test('wrong examples and memory between games are reported', () => {
   delete require.cache[path.join(dir, 'x.ts')];
   assert.match(checkAll({ dir, load: require, kit, replay }).failures.join('\n'), /counted/);
   fs.rmSync(dir, { recursive: true });
+});
+
+test("a game knows which side the page's player had", () => {
+  const pgn = '[Event "x"]\n[White "Ann"]\n[Black "bob"]\n[Result "1-0"]\n\n1. e4 1-0';
+  const side = text => kit.toGame([], text.split('\n')).player;
+  assert.equal(side(kit.markPlayer(pgn, 'ANN')), 'white');
+  assert.equal(side(kit.markPlayer(pgn, 'Bob')), 'black');
+  assert.equal(side(kit.markPlayer(pgn, 'someone')), null);
+  assert.equal(side(kit.markPlayer(pgn.replace('bob', 'ann'), 'ann')), null, 'both sides');
+  assert.equal(side(pgn), null);
+  const windows = kit.markPlayer(pgn.replace(/\n/g, '\r\n'), 'bob');
+  assert.equal(kit.playerSide(windows.split(/\r?\n/)), 'black');
+  assert.equal(kit.markPlayer(kit.markPlayer(pgn, 'ann'), 'bob'), kit.markPlayer(pgn, 'bob'), 'marking again replaces the side');
+  assert.deepEqual(sampleGames(pgn + '\n\n' + pgn).map(side), ['white', 'black']);
+});
+
+test('own games are downloaded from both sites, without variants', async t => {
+  const game = (extra = '') => `[Event "Live"]\n[Site "Chess.com"]\n[White "me"]\n[Black "you"]\n${extra}\n1. e4 {[%clk 0:01]} 1... e5 1-0`;
+  const asked = [];
+  t.mock.method(globalThis, 'fetch', async url => {
+    asked.push(url);
+    if (url.endsWith('/archives')) return Response.json({ archives: ['https://api.chess.com/m1', 'https://api.chess.com/m2'] });
+    if (url.startsWith('https://api.chess.com/')) return Response.json({ games: [
+      { rules: 'chess', url: url + '/g', pgn: game() }, { rules: 'chess960', pgn: game() }, { rules: 'chess' }] });
+    if (url.includes('/nobody')) return new Response('', { status: 404 });
+    return new Response([game('[Variant "Standard"]\n'), game('[Variant "Atomic"]\n'), game('[FEN "x"]\n')].join('\n\n\n'));
+  });
+  assert.deepEqual((await chesscomGames('Me')).map(g => /Site "(.*)"/.exec(g)[1]), ['https://api.chess.com/m2/g', 'https://api.chess.com/m1/g']);
+  assert.equal(asked[0], 'https://api.chess.com/pub/player/me/games/archives');
+  assert.equal((await lichessGames('me')).length, 1);
+  await assert.rejects(lichessGames('nobody'), /No account/);
+});
+
+test('the comment shows changed cards only and never repeats raw text', () => {
+  const card = { kind: 'bars', bars: [{ label: '](http://x) @team <b>', value: 1 }] };
+  const entry = { id: 'mine', title: 'A ![x](y) @org', description: 'D', author: 'me', card };
+  const body = commentFor(JSON.stringify([entry, { ...entry, id: 'other', title: 'Other' }]), ['mine']);
+  assert.doesNotMatch(body.replace(/\(https:\/\/www\.chessis\.fun\S+\)/, ''), /@|\]\(|<b>|Other/);
+  const url = /\((https:\/\/www\.chessis\.fun\/community\/preview\?card=[\w-]+)\)/.exec(body)[1];
+  assert.deepEqual(JSON.parse(Buffer.from(new URL(url).searchParams.get('card'), 'base64url')), { title: entry.title, author: 'me', card });
+  assert.equal(commentFor(JSON.stringify([entry]), []), null);
+  assert.throws(() => commentFor(JSON.stringify([{ ...entry, card: { kind: 'html' } }]), ['mine']));
+  assert.throws(() => commentFor(JSON.stringify([{ ...entry, title: 'x'.repeat(51) }]), ['mine']));
 });
