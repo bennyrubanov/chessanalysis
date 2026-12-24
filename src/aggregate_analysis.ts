@@ -6,7 +6,7 @@ import { UASymbol } from './cjsmin/chess';
  * @param results.json
  * @returns final analysis results of all files created and deleted in zst_decompressor.ts
  */
-async function aggregateResults(filePath: string) {
+export async function aggregateResults(filePath: string) {
   const data = JSON.parse(readFileSync(filePath, 'utf-8'));
 
   // instantiate final variables
@@ -18,6 +18,7 @@ async function aggregateResults(filePath: string) {
   let largestRatingDiffGame = [];
   let mostGamesPlayedByPlayer = 0;
   let playerMostGames = [];
+  const playerGames = new Map<string, number>();
   let gameTypeStats = {};
   let gameTimeControlStats = {};
   let openings = {};
@@ -123,13 +124,13 @@ async function aggregateResults(filePath: string) {
     }
     // Calculate the number of games not skipped for numGamesAnalyzedMoveDistanceMetric
     for (const key in analysis['MoveDistanceMetric']['totalDistancesByPiece']) {
-      const totalMoves =
-        analysis['MoveDistanceMetric']['totalDistancesByPiece'][key].numMoves;
-      const avgMoves =
-        analysis['MoveDistanceMetric']['avgDistancesByPiece'][key].avgMoves;
-      if (totalMoves > 0 && avgMoves > 0) {
+      const totalDistance =
+        analysis['MoveDistanceMetric']['totalDistancesByPiece'][key].distance;
+      const avgDistance =
+        analysis['MoveDistanceMetric']['avgDistancesByPiece'][key].avgDistance;
+      if (totalDistance > 0 && avgDistance > 0) {
         numGamesAnalyzedMoveDistanceMetric.numGames += Math.round(
-          totalMoves / avgMoves
+          totalDistance / avgDistance
         );
         break; // Exit the loop once a valid key is found
       }
@@ -156,16 +157,9 @@ async function aggregateResults(filePath: string) {
     ));
 
     // games played
-    // currently this stat is inaccurately tracked across analyses
-    // the player with the most games might have their games split across analyses
-    // the fix is to return the playerGameStats from misc.ts and then parse that in the final aggregate analysis but that dataset could be very large
-    const thisMostGamesPlayed = analysis['MetadataMetric']['mostGamesPlayed'];
-    const thisPlayerMostGames = analysis['MetadataMetric']['playerMostGames'];
-    if (thisMostGamesPlayed > mostGamesPlayedByPlayer) {
-      mostGamesPlayedByPlayer = thisMostGamesPlayed;
-      playerMostGames = thisPlayerMostGames;
-    } else if (thisMostGamesPlayed === mostGamesPlayedByPlayer) {
-      playerMostGames.push(thisPlayerMostGames);
+    // One player's games can be split across analyses, so add them up before looking for the most.
+    for (const [player, games] of analysis['MetadataMetric']['playerCounts']) {
+      playerGames.set(player, (playerGames.get(player) ?? 0) + games);
     }
 
     // aggregate gameTypeStats
@@ -210,16 +204,12 @@ async function aggregateResults(filePath: string) {
     if (thisMaxNumQueens > maxNumQueens) {
       maxNumQueens = thisMaxNumQueens;
       movesAndGamesMaxQueens = thisMovesAndGamesMaxQueens;
-    } else if (thisMaxNumQueens > maxNumQueens) {
-      movesAndGamesMaxQueens.push(thisMovesAndGamesMaxQueens);
+    } else if (thisMaxNumQueens === maxNumQueens) {
+      movesAndGamesMaxQueens.push(...thisMovesAndGamesMaxQueens);
     }
 
     // distance metrics
     ({
-      maxAvgDistance,
-      pieceMaxAvgDist,
-      minAvgDistance,
-      pieceMinAvgDist,
       distPieceMaxDist,
       pieceMaxDistSingleGame,
       gamePieceMaxDist,
@@ -227,18 +217,12 @@ async function aggregateResults(filePath: string) {
       gameMaxCollectiveDist,
     } = aggregateDistanceMetrics(
       analysis,
-      maxAvgDistance,
-      pieceMaxAvgDist,
-      minAvgDistance,
-      pieceMinAvgDist,
       distPieceMaxDist,
       pieceMaxDistSingleGame,
       gamePieceMaxDist,
       totalCollectiveDistGames,
       gameMaxCollectiveDist,
-      totalDistByPiece,
-      avgDistByPiece,
-      numGamesAnalyzedMoveDistanceMetric
+      totalDistByPiece
     ));
 
     // moves metrics
@@ -248,9 +232,9 @@ async function aggregateResults(filePath: string) {
       analysis['GameWithMostMovesMetric']['gameWithMostMovesNumMoves'];
     if (thisGameMostMovesNumMoves > gameMostMovesNumMoves) {
       gameMostMovesNumMoves = thisGameMostMovesNumMoves;
-      gameMostMoves = [thisGameMostMoves];
+      gameMostMoves = [...thisGameMostMoves];
     } else if (thisGameMostMovesNumMoves === gameMostMovesNumMoves) {
-      gameMostMoves.push(thisGameMostMoves);
+      gameMostMoves.push(...thisGameMostMoves);
     }
 
     // piece level moves metrics
@@ -283,6 +267,34 @@ async function aggregateResults(filePath: string) {
   }
 
   // AGGREGATE CALCULATIONS
+  for (const [player, games] of playerGames) {
+    if (games > mostGamesPlayedByPlayer) {
+      mostGamesPlayedByPlayer = games;
+      playerMostGames = [player];
+    } else if (games === mostGamesPlayedByPlayer) {
+      playerMostGames.push(player);
+    }
+  }
+
+  // Averages need every batch's distances and games, so they come last.
+  for (const uas in totalDistByPiece) {
+    const games = numGamesAnalyzedMoveDistanceMetric.numGames;
+    const avgDistance = games ? totalDistByPiece[uas].distance / games : 0;
+    avgDistByPiece[uas] = { avgDistance };
+    if (avgDistance > maxAvgDistance) {
+      maxAvgDistance = avgDistance;
+      pieceMaxAvgDist = [uas];
+    } else if (avgDistance === maxAvgDistance) {
+      pieceMaxAvgDist.push(uas);
+    }
+    if (avgDistance < minAvgDistance) {
+      minAvgDistance = avgDistance;
+      pieceMinAvgDist = [uas];
+    } else if (avgDistance === minAvgDistance) {
+      pieceMinAvgDist.push(uas);
+    }
+  }
+
   // ratings weighted average calculations
   const weightedAveragePlayerRating =
     weightedTotalPlayerRating / totalGamesAnalyzedForRatings;
@@ -375,6 +387,33 @@ async function aggregateResults(filePath: string) {
     totalNumPiecesKnightHopped,
     analysisCounter
   );
+
+  return {
+    totalGamesAnalyzed,
+    mostGamesPlayedByPlayer,
+    playerMostGames,
+    openings,
+    maxNumQueens,
+    movesAndGamesMaxQueens,
+    KDRatiosValues,
+    totalDistByPiece,
+    avgDistByPiece,
+    maxAvgDistance,
+    pieceMaxAvgDist,
+    minAvgDistance,
+    pieceMinAvgDist,
+    distPieceMaxDist,
+    pieceMaxDistSingleGame,
+    gamePieceMaxDist,
+    gameMaxCollectiveDist,
+    gameMostMoves,
+    totalMovesByPiece,
+    averageNumMovesByPiece,
+    highestAverageMoves,
+    singleGameMaxMoves,
+    pieceSingleGameMaxMoves,
+    gameSingleGameMaxMoves,
+  };
 }
 
 function logResults(
@@ -445,10 +484,10 @@ function logResults(
   console.log(`Largest Rating Difference: ${largestRatingDiff}`);
   console.log(`Largest Rating Difference Game(s): ${largestRatingDiffGame}`);
   console.log(
-    `Player(s) with the most games played (CURRENTLY INACCURATELY TRACKED): ${playerMostGames}`
+    `Player(s) with the most games played: ${playerMostGames}`
   );
   console.log(
-    `Number of games played (CURRENTLY INACCURATELY TRACKED): ${mostGamesPlayedByPlayer}`
+    `Number of games played: ${mostGamesPlayedByPlayer}`
   );
   console.log('\n');
   console.log(`Game Type Stats: `), console.table(gameTypeStats);
@@ -688,7 +727,7 @@ function kdRatioMetrics(
     if (KDRatiosValues[uas] > maxKDRatioValues) {
       maxKDRatioValues = KDRatiosValues[uas];
       pieceWithHighestKDRatioValues = [uas as UASymbol];
-    } else if (KDRatiosValues[uas] === maxKDRatio) {
+    } else if (KDRatiosValues[uas] === maxKDRatioValues) {
       pieceWithHighestKDRatioValues.push(uas as UASymbol); // tie, add to the array
     }
   }
@@ -719,7 +758,7 @@ function newFunction(
   for (const uas in thisTotalMovesByPiece) {
     if (!totalMovesByPiece[uas]) {
       totalMovesByPiece[uas] = {
-        numMoves: thisTotalMovesByPiece[uas].numMoves,
+        numMoves: 0,
       };
     }
     totalMovesByPiece[uas].numMoves += thisTotalMovesByPiece[uas].numMoves;
@@ -733,11 +772,11 @@ function newFunction(
     analysis['PieceLevelMoveInfoMetric']['gamesWithUasMostMoves'];
   if (thisSingleGameMaxMoves > singleGameMaxMoves) {
     singleGameMaxMoves = thisSingleGameMaxMoves;
-    pieceSingleGameMaxMoves = [thisPieceSingleGameMaxMoves as UASymbol];
-    gameSingleGameMaxMoves = [thisGameSingleGameMaxMoves];
+    pieceSingleGameMaxMoves = [...thisPieceSingleGameMaxMoves];
+    gameSingleGameMaxMoves = [...thisGameSingleGameMaxMoves];
   } else if (thisSingleGameMaxMoves === singleGameMaxMoves) {
-    pieceSingleGameMaxMoves.push(thisPieceSingleGameMaxMoves as UASymbol);
-    gameSingleGameMaxMoves.push(thisGameSingleGameMaxMoves);
+    pieceSingleGameMaxMoves.push(...thisPieceSingleGameMaxMoves);
+    gameSingleGameMaxMoves.push(...thisGameSingleGameMaxMoves);
   }
 
   const thisGamesNoCastling =
@@ -769,46 +808,20 @@ function aggregateRatingDiff(
     largestRatingDiff = thisLargestRatingDiff;
     largestRatingDiffGame = thisLargestRatingDiffGame;
   } else if (thisLargestRatingDiff === largestRatingDiff) {
-    largestRatingDiffGame.push(thisLargestRatingDiffGame);
+    largestRatingDiffGame.push(...thisLargestRatingDiffGame);
   }
   return { largestRatingDiff, largestRatingDiffGame };
 }
 
 function aggregateDistanceMetrics(
   analysis: unknown,
-  maxAvgDistance: number,
-  pieceMaxAvgDist: any[],
-  minAvgDistance: number,
-  pieceMinAvgDist: any[],
   distPieceMaxDist: number,
   pieceMaxDistSingleGame: any[],
   gamePieceMaxDist: any[],
   totalCollectiveDistGames: number,
   gameMaxCollectiveDist: { distance: number; games: any[] },
-  totalDistByPiece: {},
-  avgDistByPiece: {},
-  numGamesAnalyzedMoveDistanceMetric: { numGames: number }
+  totalDistByPiece: {}
 ) {
-  const thisMaxAvgDistance = analysis['MoveDistanceMetric']['maxAvgDistance'];
-  const thisPieceMaxAvgDistance =
-    analysis['MoveDistanceMetric']['pieceWithHighestAvg'];
-  if (thisMaxAvgDistance > maxAvgDistance) {
-    maxAvgDistance = thisMaxAvgDistance;
-    pieceMaxAvgDist = thisPieceMaxAvgDistance;
-  } else if (thisMaxAvgDistance === maxAvgDistance) {
-    pieceMaxAvgDist.push(thisPieceMaxAvgDistance);
-  }
-
-  const thisMinAvgDistance = analysis['MoveDistanceMetric']['minAvgDistance'];
-  const thisPieceMinAvgDistance =
-    analysis['MoveDistanceMetric']['pieceWithLowestAvg'];
-  if (thisMinAvgDistance < minAvgDistance) {
-    minAvgDistance = thisMinAvgDistance;
-    pieceMinAvgDist = thisPieceMinAvgDistance;
-  } else if (thisMinAvgDistance === minAvgDistance) {
-    pieceMinAvgDist.push(thisPieceMinAvgDistance);
-  }
-
   const thisDistPieceMaxDist =
     analysis['MoveDistanceMetric']['distanceThatPieceMovedInTheGame'];
   const thisPieceMaxDistSingleGame =
@@ -820,8 +833,8 @@ function aggregateDistanceMetrics(
     pieceMaxDistSingleGame = thisPieceMaxDistSingleGame;
     gamePieceMaxDist = thisGamePieceMaxDist;
   } else if (thisDistPieceMaxDist === distPieceMaxDist) {
-    pieceMaxDistSingleGame.push(thisPieceMaxDistSingleGame);
-    gamePieceMaxDist.push(thisGamePieceMaxDist);
+    pieceMaxDistSingleGame.push(...thisPieceMaxDistSingleGame);
+    gamePieceMaxDist.push(...thisGamePieceMaxDist);
   }
 
   const thisTotalCollectiveDistance =
@@ -833,12 +846,12 @@ function aggregateDistanceMetrics(
   if (thisGameMaxCollectiveDistance.distance > gameMaxCollectiveDist.distance) {
     gameMaxCollectiveDist = {
       distance: thisGameMaxCollectiveDistance.distance,
-      games: [thisGameMaxCollectiveDistance.linkArray],
+      games: [...thisGameMaxCollectiveDistance.linkArray],
     };
   } else if (
     thisGameMaxCollectiveDistance.distance === gameMaxCollectiveDist.distance
   ) {
-    gameMaxCollectiveDist.games.push(thisGameMaxCollectiveDistance.linkArray);
+    gameMaxCollectiveDist.games.push(...thisGameMaxCollectiveDistance.linkArray);
   }
 
   const thisTotalDistByPiece =
@@ -846,33 +859,13 @@ function aggregateDistanceMetrics(
   for (const uas in thisTotalDistByPiece) {
     if (!totalDistByPiece[uas]) {
       totalDistByPiece[uas] = {
-        distance: thisTotalDistByPiece[uas].distance,
+        distance: 0,
       };
     }
     totalDistByPiece[uas].distance += thisTotalDistByPiece[uas].distance;
   }
 
-  for (const uas in totalDistByPiece) {
-    if (!avgDistByPiece[uas]) {
-      if (numGamesAnalyzedMoveDistanceMetric.numGames > 0) {
-        avgDistByPiece[uas] = {
-          avgDistance:
-            totalDistByPiece[uas].distance /
-            numGamesAnalyzedMoveDistanceMetric.numGames,
-        };
-      } else {
-        avgDistByPiece[uas] = {
-          avgDistance: 0,
-        };
-      }
-    }
-  }
-
   return {
-    maxAvgDistance,
-    pieceMaxAvgDist,
-    minAvgDistance,
-    pieceMinAvgDist,
     distPieceMaxDist,
     pieceMaxDistSingleGame,
     gamePieceMaxDist,
@@ -909,8 +902,8 @@ function aggregateKillStreaks(
     maxKillStreakPiece = thisMaxKillStreakPiece;
     maxKillStreakGame = thisMaxKillStreakGame;
   } else if (thisMaxKillStreak === maxKillStreak) {
-    maxKillStreakPiece.push(thisMaxKillStreakPiece);
-    maxKillStreakGame.push(thisMaxKillStreakGame);
+    maxKillStreakPiece.push(...thisMaxKillStreakPiece);
+    maxKillStreakGame.push(...thisMaxKillStreakGame);
   }
   return { maxKillStreak, maxKillStreakPiece, maxKillStreakGame };
 }
@@ -971,10 +964,9 @@ function aggregateOpeningStats(
     openings[opening].blackWins += thisOpenings[opening].blackWins;
     openings[opening].whiteWins += thisOpenings[opening].whiteWins;
     openings[opening].ties += thisOpenings[opening].ties;
-    // ratio accounting for ties
+    // A draw is already half a win for each side.
     openings[opening].whiteToBlackWinRatio =
-      (openings[opening].whiteWins + openings[opening].ties) /
-      (openings[opening].blackWins + openings[opening].ties);
+      openings[opening].whiteWins / openings[opening].blackWins;
   }
 
   bongcloudAppearances += analysis['MetadataMetric']['bongcloudAppearances'];
