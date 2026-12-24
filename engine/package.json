@@ -1,0 +1,9 @@
+{
+  "name": "@chessanalysis/engine",
+  "version": "1.0.0",
+  "private": true,
+  "description": "chess.js, changed to follow each piece from its starting square",
+  "license": "BSD-2-Clause",
+  "main": "chess.ts",
+  "types": "chess.ts"
+}

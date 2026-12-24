@@ -71,7 +71,7 @@ async function gameIterator(path) {
 
     for (const metric of metrics) {
       // with array creation
-      const historyGenerator = cjsmin.historyGeneratorArr(moves);
+      const historyGenerator = cjsmin.historyGeneratorArr(moves, { trackRepetition: false });
       metric.processGame(Array.from(historyGenerator), metadata);
     }
   }
