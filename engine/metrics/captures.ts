@@ -221,7 +221,7 @@ export class KDRatioMetric implements Metric {
       if (KDRatiosValues[uas] > maxKDRatioValues) {
         maxKDRatioValues = KDRatiosValues[uas];
         pieceWithHighestKDRatioValues = [uas as UASymbol];
-      } else if (KDRatiosValues[uas] === maxKDRatio) {
+      } else if (KDRatiosValues[uas] === maxKDRatioValues) {
         pieceWithHighestKDRatioValues.push(uas as UASymbol); // tie, add to the array
       }
     }

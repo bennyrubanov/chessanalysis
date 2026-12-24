@@ -1,6 +1,7 @@
 import analyze, { InvalidGameError } from '../engine/analyze';
 import { Chess } from '../engine/chess';
 import { positionKey } from '../engine/findOpening';
+import { KDRatioMetric } from '../engine/metrics/captures';
 import { mergeOutcomes } from '../engine/metrics/outcomes';
 import openings from '../engine/openings/openings.json';
 import { analyzeFile } from '../src/analyzeFile';
@@ -60,6 +61,14 @@ describe('shared statistics', () => {
     const parts = await Promise.all([run(win), run(loss, draw)]);
     expect(mergeOutcomes(parts.map(part => part.you.outcomes))).toEqual(outcomes);
     expect(mergeOutcomes([outcomes, undefined])).toBeUndefined();
+  });
+
+  it('ties pieces on the value of what they took, not on how often', () => {
+    const metric = new KDRatioMetric();
+    metric.KDValuesMap.ra = { valueKills: 9, deaths: 1 };
+    metric.KDValuesMap.rh = { valueKills: 18, deaths: 2 };
+    metric.KDValuesMap.nb = { valueKills: 3, deaths: 1 };
+    expect(metric.aggregate().pieceWithHighestKDRatioValues.sort()).toEqual(['ra', 'rh']);
   });
 
   it('rejects games it cannot replay, or leaves them out when asked', async () => {
