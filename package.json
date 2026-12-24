@@ -28,6 +28,7 @@
     "test": "tsc --build && jest ./dist",
     "scratch": "tsc --build && node dist/src/scratch.js",
     "run-zst-decompressor": "tsc --build && node dist/src/zst_decompressor.js",
+    "community": "tsc -p community && node --test community/check.test.cjs && node community/run.cjs",
     "rq": "tsc --build && node dist/src/queue.js"
   }
 }

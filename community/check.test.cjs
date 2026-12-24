@@ -1,0 +1,105 @@
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+process.env.TS_NODE_COMPILER_OPTIONS = JSON.stringify({ module: 'commonjs' });
+require('ts-node/register/transpile-only');
+const { Chess } = require('../src/cjsmin/chess');
+const kit = require('./kit');
+const { codeProblems, checkAll } = require('./check.cjs');
+
+const chess = new Chess();
+const replay = moves => chess.historyGeneratorArr(moves);
+const play = (moves, headers = {}) => kit.toGame(replay(moves), Object.entries(headers).map(([k, v]) => `[${k} "${v}"]`));
+const analysis = (game, extra = {}) => ({ id: 'sample', title: 'T', description: 'D', author: 'a', version: 1,
+  game, show: () => null, examples: [], ...extra });
+const batch = (analyses, games, errors = []) => {
+  const run = kit.startRun(analyses, id => errors.push(id));
+  games.forEach(g => run.add(g));
+  return run.results();
+};
+
+test('an analysis cannot reach outside the kit', () => {
+  for (const code of [
+    "import fs from 'fs';", "const x = require('fs');", 'process.env.SECRET;', "fetch('https://example.com');",
+    'globalThis.x;', "eval('1');", "new Function('1');", '[].constructor;', "[]['constructor'];", "const { constructor: c } = [];",
+    'Math.random();', 'Date.now();', 'let seen = 0;', 'while (true) {}', 'for (;;) {}', "import('fs');", 'class A {}',
+    'const f = async () => {};', "console.log('x');", "export * from 'fs';", 'const x = { fetch };',
+  ]) assert.ok(codeProblems('a.ts', code).length, code);
+});
+
+test('ordinary analysis code is accepted', () => {
+  assert.deepEqual(codeProblems('a-b.ts', `
+    import { defineAnalysis, type Move } from '../kit';
+    const LABELS: Record<string, string> = { pawn: 'Pawns' };
+    const isPawn = (move: Move) => move.piece === 'pawn';
+    export default defineAnalysis({ id: 'a-b', title: LABELS.pawn, game({ moves, headers: { Site: link } }, tally) {
+      for (const [i, move] of moves.entries()) if (isPawn(move)) tally.count(move.to, Math.min(i, 1));
+      for (let n = 0; n < 3; n++) tally.record(n);
+    } });`), []);
+});
+
+test('games show castling, captures, promotion identity, check and mate', () => {
+  const castle = play('1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. O-O', { Result: '1-0', TimeControl: '180+2' });
+  assert.equal(castle.winner, 'white');
+  assert.equal(castle.headers.TimeControl, '180+2');
+  assert.deepEqual([castle.moves[6].castled, castle.moves[6].piece, castle.moves[6].to], ['king', 'king', 'g1']);
+  const ep = play('1. e4 a6 2. e5 d5 3. exd6').moves[4];
+  assert.deepEqual([ep.enPassant, ep.captured, ep.capturedId, ep.pieceId], [true, 'pawn', 'pd', 'PE']);
+  const promo = play('1. a4 b5 2. axb5 a6 3. bxa6 Bb7 4. axb7 Nc6 5. bxa8=Q Nb8 6. Qxb8').moves;
+  assert.equal(promo[8].promotedTo, 'queen');
+  assert.deepEqual([promo[10].piece, promo[10].pieceId, promo[10].captured], ['queen', 'PA', 'knight']);
+  const mate = play('1. f3 e5 2. g4 Qh4#').moves[3];
+  assert.deepEqual([mate.mate, mate.check], [true, false]);
+  assert.throws(() => { 'use strict'; castle.moves[0].to = 'a1'; }, TypeError);
+});
+
+test('batches add up to the same totals as one run, and records keep the best game', () => {
+  const a = analysis((g, t) => { t.count('plies', g.moves.length); t.record(g.moves.length); });
+  const games = ['1. e4', '1. e4 e5 2. Nf3', '1. d4 d5'].map((m, i) => play(m, { Site: 'g' + i }));
+  const whole = batch([a], games);
+  assert.deepEqual(whole.sample, { version: 1, counts: { plies: 6 }, record: { value: 3, link: 'g1' } });
+  assert.deepEqual(kit.mergeRuns([batch([a], games.slice(0, 1)), batch([a], games.slice(1))]), whole);
+});
+
+test('a batch without the analysis, or on another version, gives no total', () => {
+  const run = v => ({ sample: { version: v, counts: { x: 1 } } });
+  assert.deepEqual(kit.mergeRuns([run(1), undefined]), {});
+  assert.deepEqual(kit.mergeRuns([run(1), run(2)]), {});
+  assert.deepEqual(kit.mergeRuns([]), {});
+  assert.equal(kit.cardFor(analysis(() => {}, { version: 2 }), run(1).sample, 1), null);
+});
+
+test('a failing analysis is dropped and the others keep counting', () => {
+  const errors = [];
+  const good = analysis((g, t) => t.count('games'), { id: 'good' });
+  const bad = [
+    analysis(() => { throw new Error('x'); }, { id: 'throws' }),
+    analysis((g, t) => t.count('__proto__'), { id: 'key' }),
+    analysis((g, t) => t.count('n', 0.5), { id: 'fraction' }),
+    analysis((g, t) => { for (let i = 0; i <= kit.MAX_KEYS; i++) t.count('k' + i); }, { id: 'keys' }),
+  ];
+  assert.deepEqual(batch([...bad, good], [play('1. e4'), play('1. d4')], errors), { good: { version: 1, counts: { games: 2 } } });
+  assert.deepEqual(errors, ['throws', 'key', 'fraction', 'keys']);
+});
+
+test('wrong examples and memory between games are reported', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'community-'));
+  const check = (body, examples) => {
+    fs.writeFileSync(path.join(dir, 'x.ts'), `export default { id: 'x', title: 'T', description: 'D', author: 'a', version: 1,
+      ${body}, show() { return null; }, examples: ${examples} };`);
+    delete require.cache[path.join(dir, 'x.ts')];
+    return checkAll({ dir, load: require, kit, replay }).failures.join('\n');
+  };
+  const two = "[{ moves: '1. e4', counts: { a: 1 } }, { moves: '1. d4 d5', counts: { a: 1 } }]";
+  assert.equal(check("game(g, t) { t.count('a'); }", two), '');
+  assert.match(check("game(g, t) { t.count('a', g.moves.length); }", two), /example 2 counted {"a":2}, expected {"a":1}/);
+  fs.writeFileSync(path.join(dir, 'x.ts'), `const seen = []; export default { id: 'x', title: 'T', description: 'D', author: 'a', version: 1,
+    game(g, t) { seen.push(1); t.count('a', seen.length); }, show() { return null; },
+    examples: [{ moves: '1. e4', counts: { a: 1 } }, { moves: '1. d4', counts: { a: 2 } }] };`);
+  delete require.cache[path.join(dir, 'x.ts')];
+  assert.match(checkAll({ dir, load: require, kit, replay }).failures.join('\n'), /counted/);
+  fs.rmSync(dir, { recursive: true });
+});

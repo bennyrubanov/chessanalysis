@@ -1,0 +1,50 @@
+# Add an analysis to chessis.fun
+
+Have an idea for a silly (or serious) chess statistic? Write it as one small file here. Once
+@bennyrubanov approves and merges your pull request, it appears on every newly analyzed player page
+on [chessis.fun](https://www.chessis.fun) with your GitHub name on it. You don't need access to the
+site's code.
+
+Only have the idea? [Open an issue](https://github.com/bennyrubanov/chessanalysis/issues/new?template=analysis-idea.md).
+
+## Write one
+
+1. Fork this repo and run `npm install`.
+2. Copy [`analyses/checkmate-squares.ts`](analyses/checkmate-squares.ts) to `analyses/your-idea.ts`.
+3. Run `npm run community`. It checks your file and prints your card for 158 real games.
+4. Open a pull request. The same check runs there, and its summary shows the card.
+
+An analysis has two parts:
+
+- **`game`** runs once per game and counts things. `tally.count('e4')` adds one to a counter.
+  `tally.record(12)` offers the game for a "highest ever" record, which links to that game.
+- **`show`** turns the totals into a card: one `number`, up to 12 `bars`, or a chess `board` shaded by square.
+  The site draws it, so your card matches the rest of the page in light and dark mode.
+
+[`kit.ts`](kit.ts) lists everything a game contains: each move's piece, squares, captures, checks,
+castling and promotion, plus the PGN headers.
+
+## Rules
+
+- **Two or more examples you worked out by hand.** Each is a short game and the exact counts it must give.
+  This is how everyone knows the statistic is right. Include a game that should count nothing, or little.
+- **One file, no imports except `../kit`.** No network, files, dates or randomness.
+- **Nothing remembered between games.** Games are counted in batches and added together, so averages belong in
+  `show`: count the total, then divide by `totals.games`.
+- **At most 80 counters** and 1 ms per game.
+- **Raise `version`** when you change what an existing analysis counts, so old and new results are never mixed.
+
+Player pages cover every game of that player, both sides of the board. A page gets your card the next time that
+player is analyzed. Contributions are under this repo's MIT licence.
+
+## How it reaches the site
+
+```text
+your pull request → checks → Benny merges → checks again → `published` branch → chessis.fun rebuilds
+                                                                                (and checks once more)
+```
+
+[`publish-community.yml`](../.github/workflows/publish-community.yml) copies only `analyses/` to the
+`published` branch, and only when Benny merged every change. To take an analysis down, revert its pull request.
+
+Changes to `kit.ts` or `check.cjs` don't travel on their own. The site has its own copy, updated by its maintainers.

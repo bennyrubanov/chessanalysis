@@ -2,6 +2,8 @@
 
 Welcome! We (@EllAchE and @bennyrubanov) are chess amateurs who also have interests in statistics, programming and sillyness. This repo brings those interests together. Here, we find and visualize some of the sillier (and perhaps less useful) chess statistics no one has bothered to calculate before. This project is open source (MIT License), so we encourage contributions and suggestions! 😊
 
+**Have an idea for a statistic?** Add it as one small file and, once merged, it shows up on [chessis.fun](https://www.chessis.fun). [Here's how](community/README.md).
+
 ## Preliminary Results
 
 The project is under development, with the goal to one day look at the entirety of the Lichess games database. However, we have already analyzed a subset of the data. Here's a deep dive into those: [Analyzing 5 billion chess games](https://bennyr.notion.site/Analyzing-5-billion-chess-games-Logan-s-Blog-2b03c77f93de81e7b2bfc37b6e6c88d1?source=copy_link)
