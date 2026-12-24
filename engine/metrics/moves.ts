@@ -1,7 +1,7 @@
-import { Piece, PrettyMove, UASymbol } from '../cjsmin/chess';
+import { Piece, PrettyMove, UASymbol } from '../chess';
 import { UAPMap } from '../types';
 import { createUAPMap } from '../utils';
-import { Metric } from './metric';
+import { counts, gamesWith, type GameHistory, type Metric, type Side } from './metric';
 
 export class GameWithMostMovesMetric implements Metric {
   link: string[];
@@ -17,32 +17,26 @@ export class GameWithMostMovesMetric implements Metric {
   }
 
   processGame(
-    game: { move: PrettyMove; board: Piece[] }[],
+    game: GameHistory,
     metadata: string[]
   ) {
     if (game.length > this.numMoves) {
       this.numMoves = game.length;
-      this.link = [
-        metadata
-          .find((item) => item.startsWith('[Site "'))
-          ?.replace('[Site "', '')
-          ?.replace('"]', ''),
-      ];
+      this.link = [metadata.find((item) => item.startsWith('[Site "'))
+      ?.replace('[Site "', '')
+      ?.replace('"]', '')];
     } else if (game.length === this.numMoves) {
-      this.link.push(
-        metadata
-          .find((item) => item.startsWith('[Site "'))
-          ?.replace('[Site "', '')
-          ?.replace('"]', '')
-      );
-    }
+      this.link.push(metadata.find((item) => item.startsWith('[Site "'))
+      ?.replace('[Site "', '')
+      ?.replace('"]', ''));
+    } 
   }
 
   aggregate() {
     return {
       gameWithMostMoves: this.link,
       gameWithMostMovesNumMoves: this.numMoves,
-    };
+    }
   }
 
   logResults(): void {
@@ -64,6 +58,7 @@ export class PieceLevelMoveInfoMetric implements Metric {
   uasSingleGameMaxMoves: number;
   uasWithMostMoves: UASymbol[];
   gamesWithUasMostMoves: string[];
+  gamesAs: Record<Side, number>;
   gamesProcessed: number; // this could be tracked externally also, in other metrics
   averagesMap: UAPMap<{ avgMoves: number }>;
   highestAverageMoves: number;
@@ -74,7 +69,7 @@ export class PieceLevelMoveInfoMetric implements Metric {
     blackQueen: number;
     whiteKing: number;
     whiteQueen: number;
-  };
+  }
 
   constructor() {
     this.clear();
@@ -86,6 +81,7 @@ export class PieceLevelMoveInfoMetric implements Metric {
     this.uasWithMostMoves = [];
     this.gamesWithUasMostMoves = [];
     this.gamesProcessed = 0;
+    this.gamesAs = { white: 0, black: 0 };
     this.highestAverageMoves = 0;
     this.pieceHighestAverageMoves = [];
     this.gamesWithNoCastling = 0;
@@ -101,29 +97,21 @@ export class PieceLevelMoveInfoMetric implements Metric {
     console.log('PIECE LEVEL MOVE INFO FACTS:');
     console.log('The total number of moves by piece in the set of games:');
     console.table(this.totalMovesByPiece);
-
+    
     console.log('The average number of moves by piece in the set of games:');
     console.table(this.averagesMap);
-
+    
     console.log(`The piece(s) with the highest average number moves and the number of moves: 
       ${this.pieceHighestAverageMoves}, ${this.highestAverageMoves}`);
-    console.log(
-      `The piece with the most moves in a single game: ${this.uasWithMostMoves}`
-    );
-    console.log(
-      `The number of most moves that piece made in a single game: ${this.uasSingleGameMaxMoves}`
-    );
-    console.log(
-      `The game that piece made that many moves in: ${this.gamesWithUasMostMoves}`
-    );
+    console.log(`The piece with the most moves in a single game: ${this.uasWithMostMoves}`);
+    console.log(`The number of most moves that piece made in a single game: ${this.uasSingleGameMaxMoves}`);
+    console.log(`The game that piece made that many moves in: ${this.gamesWithUasMostMoves}`);
     console.log('\n');
 
-    console.log(
-      `The number of games with no castling: ${this.gamesWithNoCastling}`
-    );
+    console.log(`The number of games with no castling: ${this.gamesWithNoCastling}`);
     console.log('Number of queen and king side castlings:');
     console.table(this.castlingCounts);
-
+    
     console.log(
       '=============================================================='
     );
@@ -131,8 +119,9 @@ export class PieceLevelMoveInfoMetric implements Metric {
   }
 
   processGame(
-    game: { move: PrettyMove; board: Piece[] }[],
-    metadata: string[]
+    game: GameHistory,
+    metadata: string[],
+    side?: Side
   ) {
     // update move counts of each unambiguous piece
     const currentGameStats = createUAPMap({ numMoves: 0 });
@@ -140,8 +129,10 @@ export class PieceLevelMoveInfoMetric implements Metric {
 
     // track if this game has no castling
     let gameCastling = 0;
+    if (side) this.gamesAs[side]++;
 
     for (let { move } of game) {
+      if (!counts(move.uas, side)) continue;
       currentGameStats[move.uas].numMoves++;
 
       // Check if the move is a castling move, if so we need to increment rook too
@@ -150,7 +141,7 @@ export class PieceLevelMoveInfoMetric implements Metric {
         if (move.color === 'w') {
           movingRook = movingRook.toUpperCase();
         }
-
+        
         gameCastling++; // count that the game has castling
 
         // update castling counts depending on black/white queen/king side castling
@@ -172,13 +163,13 @@ export class PieceLevelMoveInfoMetric implements Metric {
       }
     }
 
-    const gameLink = metadata
-      .find((item) => item.startsWith('[Site "'))
-      ?.replace('[Site "', '')
-      ?.replace('"]', '');
+    const gameLink = metadata.find((item) => item.startsWith('[Site "'))
+    ?.replace('[Site "', '')
+    ?.replace('"]', '');
 
     // Calculate single game maxes & add to global totals
     for (const uas of Object.keys(currentGameStats)) {
+      if (!counts(uas, side)) continue;
       // increment global totals
       this.totalMovesByPiece[uas].numMoves += currentGameStats[uas].numMoves;
       thisGameNumMoves += currentGameStats[uas].numMoves;
@@ -187,13 +178,13 @@ export class PieceLevelMoveInfoMetric implements Metric {
         this.uasSingleGameMaxMoves = currentGameStats[uas].numMoves;
         this.uasWithMostMoves = [uas as UASymbol]; // New highest moves, reset the array
         this.gamesWithUasMostMoves = [gameLink]; // New highest moves, reset the array
-      } else if (currentGameStats[uas] === this.uasSingleGameMaxMoves) {
+      } else if (currentGameStats[uas].numMoves === this.uasSingleGameMaxMoves) {
         this.uasWithMostMoves.push(uas as UASymbol); // Tie, add to the array
         this.gamesWithUasMostMoves.push(gameLink);
       }
     }
 
-    if ((gameCastling = 0)) {
+    if (gameCastling === 0) {
       this.gamesWithNoCastling++;
     }
 
@@ -205,7 +196,7 @@ export class PieceLevelMoveInfoMetric implements Metric {
     // Calculate averages
     for (const uas of Object.keys(this.totalMovesByPiece)) {
       averagesMap[uas].avgMoves =
-        this.totalMovesByPiece[uas].numMoves / this.gamesProcessed;
+        this.totalMovesByPiece[uas].numMoves / gamesWith(uas, this.gamesProcessed, this.gamesAs);
     }
 
     // identify piece with highest average number of moves
@@ -214,7 +205,7 @@ export class PieceLevelMoveInfoMetric implements Metric {
         this.highestAverageMoves = averagesMap[uas].avgMoves;
         this.pieceHighestAverageMoves = [uas as UASymbol];
       } else if (averagesMap[uas].avgMoves === this.highestAverageMoves) {
-        this.pieceHighestAverageMoves.push(uas as UASymbol); // if multiple pieces with same highestAverageMoves
+          this.pieceHighestAverageMoves.push(uas as UASymbol); // if multiple pieces with same highestAverageMoves
       }
     }
 
@@ -231,7 +222,7 @@ export class PieceLevelMoveInfoMetric implements Metric {
       gamesWithNoCastling: this.gamesWithNoCastling,
       queenKingCastlingCounts: this.castlingCounts,
       averagesMap,
-    };
+    }
   }
 }
 
@@ -251,12 +242,14 @@ export class MiscMoveFactMetric implements Metric {
   }
 
   processGame(
-    game: { move: PrettyMove; board: Piece[] }[],
-    metadata?: string[]
+    game: GameHistory,
+    metadata?: string[],
+    side?: Side
   ) {
     // since a knight can take 2 paths to hop over a piece we ensure that it is forced to hop over at least one piece.
     // When it must hop we assume it hops all pieces so that the result is deterministic
     for (const { move, board } of game) {
+      if (!counts(move.uas, side)) continue;
       if (move.flags === 'e') {
         this.enPassantMoves++;
       }
@@ -329,8 +322,8 @@ export class MiscMoveFactMetric implements Metric {
 
   aggregate() {
     let totalHops = 0;
-    for (const uas of Object.keys(this.knightHops)) {
-      totalHops += this.knightHops[uas].count;
+    for (const {count} of Object.values(this.knightHops)) {
+      totalHops += count;
     }
     this.totalNumKnightHops = totalHops;
 
@@ -342,8 +335,6 @@ export class MiscMoveFactMetric implements Metric {
 
   logResults(): void {
     console.log(`Number of enPassant moves: ${this.enPassantMoves}`);
-    console.log(
-      `Number of pieces knights hopped over: ${this.totalNumKnightHops}`
-    );
+    console.log(`Number of pieces knights hopped over: ${this.totalNumKnightHops}`)
   }
 }

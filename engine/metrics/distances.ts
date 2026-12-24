@@ -1,13 +1,13 @@
-import { Piece, PrettyMove, UASymbol } from '../cjsmin/chess';
+import { Piece, PrettyMove, UASymbol } from '../chess';
 import { UAPMap } from '../types';
 import { createUAPMap } from '../utils';
-import { Metric } from './metric';
+import { counts, gamesWith, type GameHistory, type Metric, type Side } from './metric';
 
 export class MoveDistanceMetric implements Metric {
-  distanceMap: UAPMap<{
+  distanceMap: UAPMap<{ 
     distance: number;
   }>;
-  avgDistanceMap: UAPMap<{
+  avgDistanceMap: UAPMap<{ 
     avgDistance: number;
   }>;
   pieceWithHighestAvg: UASymbol;
@@ -24,8 +24,9 @@ export class MoveDistanceMetric implements Metric {
   gameCollectiveDistance: {
     distance: number;
     linkArray: string[];
-  };
+  }
   gamesProcessed: number;
+  gamesAs: Record<Side, number>;
 
   constructor() {
     this.clear();
@@ -53,6 +54,7 @@ export class MoveDistanceMetric implements Metric {
       linkArray: [],
     };
     this.gamesProcessed = 0;
+    this.gamesAs = { white: 0, black: 0 };
   }
 
   aggregate() {
@@ -60,7 +62,7 @@ export class MoveDistanceMetric implements Metric {
       // increment the total collective distance by adding all pieces
       this.totalCollectiveDistance += this.distanceMap[uas].distance;
 
-      const avgDistance = this.distanceMap[uas].distance / this.gamesProcessed;
+      const avgDistance = this.distanceMap[uas].distance / gamesWith(uas, this.gamesProcessed, this.gamesAs);
       this.avgDistanceMap[uas].avgDistance = avgDistance;
       if (avgDistance > this.maxAvgDistance) {
         this.maxAvgDistance = avgDistance;
@@ -84,10 +86,11 @@ export class MoveDistanceMetric implements Metric {
       gameMaxCollectiveDistance: this.gameCollectiveDistance,
       totalDistancesByPiece: this.distanceMap,
       avgDistancesByPiece: this.avgDistanceMap,
-    };
+    }
   }
 
   logResults(): void {
+
     // distance facts
     console.log('DISTANCE FACTS:');
     console.log(
@@ -98,8 +101,7 @@ export class MoveDistanceMetric implements Metric {
     );
 
     console.log(`Piece that moved the furthest: ${this.pieceMaxes.uasArray}`);
-    console.log(
-      `Game in which that/those piece(s) (${this.pieceMaxes.uasArray}) moved the furthest: ${this.pieceMaxes.linkArray}`
+    console.log(`Game in which that/those piece(s) (${this.pieceMaxes.uasArray}) moved the furthest: ${this.pieceMaxes.linkArray}`
     );
     console.log(
       `Distance that/those piece(s) moved in the game: ${this.pieceMaxes.distance}`
@@ -113,13 +115,16 @@ export class MoveDistanceMetric implements Metric {
   }
 
   processGame(
-    game: { move: PrettyMove; board: Piece[] }[],
-    metadata: string[]
+    game: GameHistory,
+    metadata: string[],
+    side?: Side
   ) {
     // Initialize variables to keep track of the maximum distance and the piece
     const singleGameMap = createUAPMap({ distance: 0 });
+    if (side) this.gamesAs[side]++;
 
     for (const { move } of game) {
+      if (!counts(move.uas, side)) continue;
       // Check if the move is a castling move
       if (move.flags === 'k' || move.flags === 'q') {
         let movingKing = 'k';
@@ -155,14 +160,14 @@ export class MoveDistanceMetric implements Metric {
       }
     }
 
-    const gameLink = metadata
-      .find((item) => item.startsWith('[Site "'))
-      ?.replace('[Site "', '')
-      ?.replace('"]', '');
+    const gameLink = metadata.find((item) => item.startsWith('[Site "'))
+    ?.replace('[Site "', '')
+    ?.replace('"]', '');
     let singleGameCollective = 0;
 
     // add the single game aggregates to the state object
     for (const uas of Object.keys(singleGameMap)) {
+      if (!counts(uas, side)) continue;
       this.distanceMap[uas].distance += singleGameMap[uas].distance; // aggregate total distances moved by each piece across games
       singleGameCollective += singleGameMap[uas].distance; // aggregate the total collective distance moved in a game
 
@@ -178,10 +183,13 @@ export class MoveDistanceMetric implements Metric {
     }
 
     // find the game in which the most collective distance was moved
-    if (singleGameCollective > this.gameCollectiveDistance.distance) {
+    if (
+      singleGameCollective > this.gameCollectiveDistance.distance
+    ) {
       this.gameCollectiveDistance.distance = singleGameCollective;
       this.gameCollectiveDistance.linkArray = [gameLink];
-    } else if (singleGameCollective === this.gameCollectiveDistance.distance) {
+    } else if (singleGameCollective === this.gameCollectiveDistance.distance
+    ) {
       this.gameCollectiveDistance.linkArray.push(gameLink);
     }
 

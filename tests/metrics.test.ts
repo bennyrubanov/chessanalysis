@@ -1,18 +1,18 @@
 import { Chess as ChessOG } from 'chess.js';
-import { Chess } from '../src/cjsmin/chess';
+import { Chess } from '../engine/chess';
 import {
   KDRatioMetric,
   KillStreakMetric,
   MateAndAssistMetric,
-} from '../src/metrics/captures';
-import { MoveDistanceMetric } from '../src/metrics/distances';
-import { MetadataMetric } from '../src/metrics/misc';
+} from '../engine/metrics/captures';
+import { MoveDistanceMetric } from '../engine/metrics/distances';
+import { MetadataMetric } from '../engine/metrics/misc';
 import {
   GameWithMostMovesMetric,
   MiscMoveFactMetric,
   PieceLevelMoveInfoMetric,
-} from '../src/metrics/moves';
-import { PromotionMetric } from '../src/metrics/promotions';
+} from '../engine/metrics/moves';
+import { PromotionMetric } from '../engine/metrics/promotions';
 
 // convert PGN string to GameHistoryObject
 export function pgnToGameHistory(pgn: string) {
@@ -454,7 +454,8 @@ describe('All Tests', () => {
         ]);
 
         expect(plmiMetric.uasSingleGameMaxMoves).toEqual(9);
-        expect(plmiMetric.uasWithMostMoves).toEqual(['k']);
+        // The same record in two games is a tie, so both are kept.
+        expect(plmiMetric.uasWithMostMoves).toEqual(['k', 'k']);
       });
     });
 
@@ -661,9 +662,10 @@ describe('All Tests', () => {
     });
 
     it('should correctly identify that 50-moves have occured without capture or pawn movement', () => {
+      // The metric reads the final position from its own board, so that board replays the game.
       metadataMetric.processGame(
-        Array.from(cjsmin.historyGenerator(game50MovesRule[0].moves)),
-        ['m', 'et']
+        chess.historyGeneratorArr(game50MovesRule[0].moves),
+        ['[Result "1/2-1/2"]']
       );
 
       expect(metadataMetric.gameEndings['fifty-move rule']).toEqual(1);

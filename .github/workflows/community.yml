@@ -4,7 +4,7 @@ name: Community analyses
 on:
   pull_request:
     branches: [main]
-    paths: ['community/**', 'src/cjsmin/**', 'src/fileReader.ts', 'package*.json', '.github/workflows/community.yml']
+    paths: ['community/**', 'engine/**', 'tsconfig.json', 'package*.json', '.github/workflows/community.yml']
 
 permissions:
   contents: read

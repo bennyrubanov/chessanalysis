@@ -1,0 +1,31 @@
+import type { GameHistory, Metric, Side } from './metrics/metric';
+import { CaptureLocationMetric, KDRatioMetric, KillStreakMetric, MateAndAssistMetric } from './metrics/captures';
+import { MoveDistanceMetric } from './metrics/distances';
+import { MiscMoveFactMetric, PieceLevelMoveInfoMetric } from './metrics/moves';
+import { PlayerRecordMetric } from './metrics/player';
+import { PromotionMetric } from './metrics/promotions';
+
+/** Raise when what is counted changes, so older batches are never added to newer ones. */
+export const PLAYER_STATS_VERSION = 1;
+
+/**
+ * A second set of the same counters, limited to the pieces of the player whose page it is.
+ * The replay is shared, so this adds counting but no extra replay. Games without a known side are left out.
+ */
+export function startPlayerStats() {
+  const metrics: Metric[] = [
+    new CaptureLocationMetric(), new KDRatioMetric(), new KillStreakMetric(), new MateAndAssistMetric(),
+    new PromotionMetric(1), new MoveDistanceMetric(), new PieceLevelMoveInfoMetric(), new MiscMoveFactMetric(),
+  ];
+  const record = new PlayerRecordMetric();
+  return {
+    add(history: GameHistory, metadata: string[], side: Side | null | undefined, opening?: string) {
+      if (!side) return;
+      for (const metric of metrics) metric.processGame(history, metadata, side);
+      record.processGame(history, metadata, side, opening);
+    },
+    results(): Record<string, any> {
+      return Object.assign({ version: PLAYER_STATS_VERSION }, ...metrics.map(m => m.aggregate()), record.aggregate());
+    },
+  };
+}
