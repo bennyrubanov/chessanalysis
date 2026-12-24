@@ -2,8 +2,8 @@ import { defineAnalysis } from '../kit';
 
 export default defineAnalysis({
   id: 'checkmate-squares',
-  title: 'Favorite squares to get checkmated on',
-  description: "Where this player's king was standing each time it was checkmated.",
+  title: 'Checkmate squares',
+  description: "Where their king gets mated.",
   author: 'bennyrubanov',
   version: 1,
 
