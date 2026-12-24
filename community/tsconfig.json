@@ -1,0 +1,12 @@
+{
+  "include": ["kit.ts", "analyses"],
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "target": "es2022",
+    "lib": ["es2022"],
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "types": []
+  }
+}

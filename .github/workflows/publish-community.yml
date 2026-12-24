@@ -1,0 +1,78 @@
+name: Publish community analyses
+
+on:
+  push:
+    branches: [main]
+    paths: ['community/analyses/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: publish-community
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - run: npm run community
+
+  # Has write access and the site's rebuild address, so it runs no code from the repository.
+  publish:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Every change was merged by the owner
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          range=HEAD
+          if git fetch -q origin published 2>/dev/null; then
+            last=$(git log -1 --format=%B FETCH_HEAD | sed -n 's/^Source: //p')
+            range="$last..HEAD"
+          fi
+          for sha in $(git log --format=%H "$range" -- community/analyses); do
+            number=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/pulls" --jq 'map(select(.merged_at))[0].number // empty')
+            by=""
+            [ -z "$number" ] || by=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq '.merged_by.login')
+            if [ "$by" != "$GITHUB_REPOSITORY_OWNER" ]; then
+              echo "::error::$sha was not merged by $GITHUB_REPOSITORY_OWNER through a pull request, so nothing was published"
+              exit 1
+            fi
+          done
+      - name: Update the published branch
+        run: |
+          set -euo pipefail
+          git config user.name github-actions
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          tree=$(git rev-parse HEAD:community/analyses)
+          parent=()
+          if git fetch -q origin published 2>/dev/null; then parent=(-p "$(git rev-parse FETCH_HEAD)"); fi
+          commit=$(git commit-tree "$tree" "${parent[@]}" -m "Publish community analyses" -m "Source: $GITHUB_SHA")
+          git push origin "$commit:refs/heads/published"
+      - name: Rebuild chessis.fun
+        env:
+          HOOK: ${{ secrets.SITE_REBUILD_URL }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "::warning::SITE_REBUILD_URL is not set. The analyses will appear the next time the site is released."
+            exit 0
+          fi
+          curl --fail --silent --show-error --output /dev/null --request POST "$HOOK"

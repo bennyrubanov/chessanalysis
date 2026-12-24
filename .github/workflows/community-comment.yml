@@ -1,0 +1,47 @@
+name: Community card comment
+
+# Runs main's code after a pull request's check. Nothing from the pull request is executed here:
+# community/comment.cjs reads its numbers, checks them and draws the comment itself.
+on:
+  workflow_run:
+    workflows: [Community analyses]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: write
+
+jobs:
+  comment:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      HEAD: ${{ github.event.workflow_run.head_repository.owner.login }}:${{ github.event.workflow_run.head_branch }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - name: Comment
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          number=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f head="$HEAD" \
+            --jq "map(select(.head.sha == \"$SHA\"))[0].number // empty")
+          [ -n "$number" ] || { echo "No open pull request at this commit"; exit 0; }
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name cards --dir cards
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$number/files?per_page=100" --jq '.[] | select(.status != "removed") | .filename' > changed.txt
+          node "$GITHUB_WORKSPACE/community/comment.cjs" cards/cards.json changed.txt body.json
+          [ -f body.json ] || { echo "No analysis changed"; exit 0; }
+          comment=$(gh api "repos/$GITHUB_REPOSITORY/issues/$number/comments?per_page=100" \
+            --jq 'map(select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- community-card -->"))))[0].id // empty')
+          if [ -n "$comment" ]; then gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$comment" --input body.json --silent
+          else gh api "repos/$GITHUB_REPOSITORY/issues/$number/comments" --input body.json --silent; fi

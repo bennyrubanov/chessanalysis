@@ -1,0 +1,31 @@
+name: Community analyses
+
+# `pull_request`, never `pull_request_target`: code from forks runs without secrets or write access.
+on:
+  pull_request:
+    branches: [main]
+    paths: ['community/**', 'src/cjsmin/**', 'src/fileReader.ts', 'package*.json', '.github/workflows/community.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - run: npm run community
+        env:
+          CARDS_FILE: ${{ runner.temp }}/cards.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cards
+          path: ${{ runner.temp }}/cards.json
+          retention-days: 3
