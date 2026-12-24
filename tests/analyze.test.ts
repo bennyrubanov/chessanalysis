@@ -1,6 +1,7 @@
 import analyze, { InvalidGameError } from '../engine/analyze';
 import { Chess } from '../engine/chess';
 import { positionKey } from '../engine/findOpening';
+import { mergeOutcomes } from '../engine/metrics/outcomes';
 import openings from '../engine/openings/openings.json';
 import { analyzeFile } from '../src/analyzeFile';
 const { build } = require('../../scripts/build-openings.cjs');
@@ -45,6 +46,20 @@ describe('shared statistics', () => {
     const { you } = await run(game('f3 e5 2. g4 Qh4#', '0-1', ['[PlayerSide "black"]']));
     expect(you.games).toEqual({ white: 0, black: 1 });
     expect(you.results.black.wins).toBe(1);
+  });
+
+  it("keeps a player's wins apart from their losses, and adds batches up", async () => {
+    // White castles, captures twice (once en passant), checks once, and wins.
+    const win = game('e4 a6 e5 d5 exd6 cxd6 Nf3 Bg4 Bb5+ axb5 O-O Bxf3 Qxf3 h6', '1-0', ['[PlayerSide "white"]', '[BlackElo "1700"]']);
+    const loss = game('e4 d5 exd5 Qxd5 Nc3 Qxd2+ Qxd2 a6', '1-0', ['[PlayerSide "black"]', '[WhiteElo "1500"]']);
+    const draw = game('e4 e5', '1/2-1/2', ['[PlayerSide "white"]']);
+    const { outcomes } = (await run(win, loss, draw)).you;
+    expect(outcomes.wins).toMatchObject({ games: 1, castled: 1, moves: 7, captures: 2, checks: 1, enPassants: 1, opponentRating: 1700 });
+    expect(outcomes.losses).toMatchObject({ games: 1, castled: 0, moves: 4, captures: 2, queensLost: 1, opponentRating: 1500 });
+
+    const parts = await Promise.all([run(win), run(loss, draw)]);
+    expect(mergeOutcomes(parts.map(part => part.you.outcomes))).toEqual(outcomes);
+    expect(mergeOutcomes([outcomes, undefined])).toBeUndefined();
   });
 
   it('rejects games it cannot replay, or leaves them out when asked', async () => {
