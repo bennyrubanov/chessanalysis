@@ -97,6 +97,9 @@ test('wrong examples and memory between games are reported', () => {
   };
   const two = "[{ moves: '1. e4', counts: { a: 1 } }, { moves: '1. d4 d5', counts: { a: 1 } }]";
   assert.equal(check("game(g, t) { t.count('a'); }", two), '');
+  assert.equal(check("ideaBy: 'Ann', ideaLink: 'https://lichess.org/@/ann', game(g, t) { t.count('a'); }", two), '');
+  for (const bad of ["ideaLink: 'https://a.com'", "ideaBy: 'Ann', ideaLink: 'a.com'", "ideaBy: 'Ann', ideaLink: 'javascript:alert(1)'", "ideaBy: 'Ann', ideaLink: 5"])
+    assert.match(check(`${bad}, game(g, t) { t.count('a'); }`, two), /ideaLink must be/);
   assert.match(check("game(g, t) { t.count('a', g.moves.length); }", two), /example 2 counted {"a":2}, expected {"a":1}/);
   fs.writeFileSync(path.join(dir, 'x.ts'), `const seen = []; export default { id: 'x', title: 'T', description: 'D', author: 'a', version: 1,
     game(g, t) { seen.push(1); t.count('a', seen.length); }, show() { return null; },

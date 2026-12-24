@@ -80,6 +80,8 @@ export interface Analysis {
   author: string;
   /** Who thought of it, if that was someone else. Any name of up to 40 characters. */
   ideaBy?: string;
+  /** Their page, starting with https://. Needs `ideaBy`. */
+  ideaLink?: string;
   /** Start at 1. Raise it when what is counted changes, so old results are not mixed with new ones. */
   version: number;
   /** Runs once per game. Keep nothing between games: tally is the only output. */
@@ -92,6 +94,12 @@ export interface Analysis {
 export const defineAnalysis = (analysis: Analysis): Analysis => analysis;
 
 // ---- Everything below is run by the site and the checks, not by an analysis. ----
+
+/** A person's page as a full https address, or null when it isn't one. `example.com/me` is fine. */
+export function creditLink(value: string): string | null {
+  const link = value.trim().replace(/^(https?:\/\/)?/i, 'https://');
+  return link.length <= 200 && /^https:\/\/([a-z0-9-]+\.)+[a-z][a-z0-9-]+([/?#][^\s"'<>\\]*)?$/i.test(link) ? link : null;
+}
 
 export interface Saved {
   version: number;

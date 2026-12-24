@@ -52,4 +52,5 @@ your pull request → checks → Benny merges → checks again → `published` b
 
 Changes to `kit.ts` or `check.cjs` don't travel on their own. The site has its own copy, updated by its maintainers.
 
-Building someone else's idea? Add `ideaBy: 'Their name'` and the card credits them too.
+Building someone else's idea? Add `ideaBy: 'Their name'` and, if they have a page, `ideaLink: 'https://…'`. The card
+credits them too. To change a credit later, open a pull request that edits it.

@@ -92,6 +92,8 @@ function checkAll({ dir, load, kit, replay }) {
     text('description', 160);
     if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(analysis.author ?? '')) fail('author must be a GitHub username');
     if (analysis.ideaBy !== undefined) text('ideaBy', 40);
+    if (analysis.ideaLink !== undefined && !(analysis.ideaBy && typeof analysis.ideaLink === 'string' &&
+      analysis.ideaLink.startsWith('https://') && kit.creditLink(analysis.ideaLink))) fail('ideaLink must be an https:// page, next to ideaBy');
     if (!Number.isSafeInteger(analysis.version) || analysis.version < 1) fail('version must be 1 or more');
     if (!(analysis.examples?.length >= 2)) fail('give at least 2 examples, one of them a game that should count nothing or little');
     if (!analysis.examples?.some(e => Object.keys(e.counts).length || e.record !== undefined)) fail('at least one example must count something');
