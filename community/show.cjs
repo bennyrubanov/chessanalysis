@@ -19,6 +19,6 @@ function cardMarkdown({ title, description, author, card, record }) {
 
 /** The card's picture, drawn by the site from the numbers in the address. */
 const pictureUrl = ({ title, author, card }) =>
-  `${SITE}/community/preview?card=${Buffer.from(JSON.stringify({ title, author, card })).toString('base64url')}`;
+  `${SITE}/api/community/preview?card=${Buffer.from(JSON.stringify({ title, author, card })).toString('base64url')}`;
 
 module.exports = { cardMarkdown, pictureUrl, plain };

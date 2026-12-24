@@ -142,7 +142,7 @@ test('the comment shows changed cards only and never repeats raw text', () => {
   const entry = { id: 'mine', title: 'A ![x](y) @org', description: 'D', author: 'me', card };
   const body = commentFor(JSON.stringify([entry, { ...entry, id: 'other', title: 'Other' }]), ['mine']);
   assert.doesNotMatch(body.replace(/\(https:\/\/www\.chessis\.fun\S+\)/, ''), /@|\]\(|<b>|Other/);
-  const url = /\((https:\/\/www\.chessis\.fun\/community\/preview\?card=[\w-]+)\)/.exec(body)[1];
+  const url = /\((https:\/\/www\.chessis\.fun\/api\/community\/preview\?card=[\w-]+)\)/.exec(body)[1];
   assert.deepEqual(JSON.parse(Buffer.from(new URL(url).searchParams.get('card'), 'base64url')), { title: entry.title, author: 'me', card });
   assert.equal(commentFor(JSON.stringify([entry]), []), null);
   assert.throws(() => commentFor(JSON.stringify([{ ...entry, card: { kind: 'html' } }]), ['mine']));

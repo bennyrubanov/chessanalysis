@@ -51,3 +51,5 @@ your pull request → checks → Benny merges → checks again → `published` b
 `published` branch, and only when Benny merged every change. To take an analysis down, revert its pull request.
 
 Changes to `kit.ts` or `check.cjs` don't travel on their own. The site has its own copy, updated by its maintainers.
+
+Building someone else's idea? Add `ideaBy: 'Their name'` and the card credits them too.

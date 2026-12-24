@@ -78,6 +78,8 @@ export interface Analysis {
   description: string;
   /** Your GitHub username, credited on the site. */
   author: string;
+  /** Who thought of it, if that was someone else. Any name of up to 40 characters. */
+  ideaBy?: string;
   /** Start at 1. Raise it when what is counted changes, so old results are not mixed with new ones. */
   version: number;
   /** Runs once per game. Keep nothing between games: tally is the only output. */
