@@ -1,5 +1,5 @@
 {
-  "include": ["src", "src/cjsmin", "cdv", "tests"],
+  "include": ["src", "engine/*.ts", "cdv", "tests"],
   "compilerOptions": {
     "module": "commonjs",
     "declaration": true,
