@@ -20,25 +20,33 @@ jobs:
     steps:
       - name: Compare download speeds
         run: |
-          lichess=https://database.lichess.org/standard/lichess_db_standard_rated_2026-11.pgn.zst
           set=Lichess/standard-chess-games
-          get() {
-            curl --silent --show-error --location --max-time 30 --range "$2" --output /dev/null \
-              --write-out "SPEED $1: status %{http_code}, %{size_download} bytes in %{time_total} s, %{speed_download} a second\n" "$3" || true
-          }
-          curl --silent --head --location "$lichess" | grep -iE 'content-length|server|HTTP'
-          get 'Lichess alone' 0-499999999 "$lichess"
-          for i in 1 2 3 4; do get "Lichess 4 at once" "${i}000000000-${i}499999999" "$lichess" & done; wait
-          get 'Lichess torrent file' 0-9999999 "$lichess.torrent"
-          curl --silent --location "$lichess.torrent" | strings | grep -oE 'https?://[^ ]{5,120}' | head -5
-          curl --silent "https://huggingface.co/api/datasets/$set/tree/main/data?recursive=false" | head -c 1500; echo
-          curl --silent "https://huggingface.co/api/datasets/$set/tree/main/data/year=2026/month=11?recursive=true" > files.json
           node -e "
-            const files = JSON.parse(require('fs').readFileSync('files.json'));
-            if (!Array.isArray(files)) { console.log('FILES', JSON.stringify(files)); process.exit(); }
-            console.log('FILES', files.length, 'total', files.reduce((sum, f) => sum + f.size, 0), files[0]?.path);
-            require('fs').writeFileSync('paths', files.slice(0, 5).map(f => f.path).join('\n') + '\n');"
-          if [ -f paths ]; then
-            get 'Hugging Face alone' 0-999999999 "https://huggingface.co/datasets/$set/resolve/main/$(sed -n 1p paths)"
-            for i in 2 3 4 5; do get 'Hugging Face 4 at once' 0-999999999 "https://huggingface.co/datasets/$set/resolve/main/$(sed -n ${i}p paths)" & done; wait
-          fi
+            const api = 'https://huggingface.co/api/datasets/$set/tree/main/data';
+            const list = async path => (await fetch(api + path)).json();
+            (async () => {
+              let all = 0;
+              for (const year of await list('')) for (const month of await list(year.path.slice(4))) {
+                const files = await list(month.path.slice(4));
+                const size = files.reduce((sum, f) => sum + f.size, 0);
+                all += size;
+                console.log('MONTH', month.path.slice(5), files.length, (size / 1e9).toFixed(1), 'GB');
+                if (month.path.includes('2025')) require('fs').writeFileSync('paths', files.slice(0, 9).map(f => f.path).join('\\n') + '\\n');
+              }
+              console.log('ALL', (all / 1e12).toFixed(2), 'TB');
+            })();"
+          get() {
+            curl --silent --show-error --location --max-time 40 --output "$2" \
+              --write-out "SPEED $1: status %{http_code}, %{size_download} bytes in %{time_total} s, %{speed_download} a second\n" \
+              "https://huggingface.co/datasets/$set/resolve/main/$3" || true
+          }
+          get 'Hugging Face alone' one.parquet "$(sed -n 1p paths)"
+          for i in 2 3 4 5 6 7 8 9; do get 'Hugging Face 8 at once' /dev/null "$(sed -n ${i}p paths)" & done; wait
+          pip install --quiet --break-system-packages duckdb 2>&1 | tail -1
+          python3 -c "
+          import duckdb, time
+          for row in duckdb.sql(\"select path_in_schema, sum(total_compressed_size)/1e6 mb from parquet_metadata('one.parquet') group by 1 order by 2 desc\").fetchall(): print('COLUMN', *row)
+          t = time.time()
+          n = duckdb.sql(\"select count(*), sum(length(movetext)) from 'one.parquet'\").fetchone()
+          print('READ', n, round(time.time() - t, 1), 's')
+          print('ROW', duckdb.sql(\"select * from 'one.parquet' limit 1\").fetchone())" || python3 -m pip --version
