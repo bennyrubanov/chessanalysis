@@ -1,0 +1,31 @@
+name: Count games with no moves
+# Explains the games the full count leaves out: do they simply have no moves?
+on:
+  push:
+    branches: [claude/project-thread-qy9o4q]
+    paths: [.github/workflows/no-move-games.yml]
+permissions:
+  contents: read
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - run: pip install -q duckdb==1.5.4
+      - run: |
+          cat > /tmp/count.py <<'P'
+          import duckdb
+          hub = 'https://huggingface.co/datasets/'
+          db = duckdb.connect()
+          db.execute('install aixchess from community; load aixchess; install httpfs; load httpfs')
+          for month in ['2015-01', '2015-05', '2016-06']:
+              y, m = month.split('-')
+              import json, urllib.request
+              files = json.load(urllib.request.urlopen(f'{hub.replace("datasets", "api/datasets")}Lichess/standard-chess-games/tree/main/data/year={y}/month={m}'))
+              urls = [f'{hub}Lichess/standard-chess-games/resolve/main/{f["path"]}' for f in files if f['path'].endswith('.parquet')]
+              print('RESULT', month, db.execute("select count(*), count(*) filter (where movetext is null or not regexp_matches(movetext, '1\\. ?[a-hKQRBNO]')) from read_parquet(?)", [urls]).fetchone(), flush=True)
+          aix = hub + 'thomasd1/aix-lichess-database/resolve/main/low_compression/aix_lichess_2026-04_low.parquet'
+          print('RESULT aix sample', db.execute("select count(*), count(*) filter (where octet_length(movedata) = 0), count(*) filter (where trim(to_pgn(movedata)) = '') from (select movedata from read_parquet(?) limit 1000000)", [aix]).fetchone(), flush=True)
+          print('RESULT 2026-04', db.execute("select count(*), count(*) filter (where movedata is null or octet_length(movedata) = 0) from read_parquet(?)", [aix]).fetchone(), flush=True)
+          P
+          python3 -I /tmp/count.py
