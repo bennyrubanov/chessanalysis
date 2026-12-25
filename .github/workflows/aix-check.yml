@@ -14,7 +14,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - run: pip install --quiet --break-system-packages duckdb
+      - name: Find a DuckDB version the extension supports
+        run: |
+          for version in 1.5.4 1.5.3 1.5.2 1.5.1 1.5.0 1.4.4 1.4.3; do
+            pip install --quiet --break-system-packages duckdb==$version 2> /dev/null || continue
+            python3 -c "import duckdb; duckdb.execute('install aixchess from community; load aixchess')" 2> /dev/null && echo "DUCKDB $version" && exit
+          done
+          exit 1
       - shell: python
         run: |
           import duckdb, time
