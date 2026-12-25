@@ -14,7 +14,7 @@ concurrency: dataset
 
 env:
   MONTH: 2024-01
-  GAMES: 200000
+  GAMES: 14000000
 
 jobs:
   count:
@@ -29,6 +29,11 @@ jobs:
           node-version: 22
       - run: npm ci --ignore-scripts
       - run: npm run build
+      - name: Download speed on its own
+        run: |
+          curl --fail --silent --show-error --location --range 0-299999999 --output /dev/null \
+            --write-out 'SPEED %{speed_download} bytes a second\n' \
+            "https://database.lichess.org/standard/lichess_db_standard_rated_$MONTH.pgn.zst"
       - name: Count games
         # The script fails if the download stops before GAMES games.
         shell: bash
