@@ -3,9 +3,11 @@ import { CaptureLocationMetric, KDRatioMetric, KillStreakMetric, MateAndAssistMe
 import { CheckmateMetric } from './metrics/checkmates';
 import { MoveDistanceMetric } from './metrics/distances';
 import { MiscMoveFactMetric, PieceLevelMoveInfoMetric } from './metrics/moves';
+import { OpponentMetric } from './metrics/opponents';
 import { OutcomeMetric } from './metrics/outcomes';
 import { PlayerRecordMetric } from './metrics/player';
 import { PromotionMetric } from './metrics/promotions';
+import { SwingMetric } from './metrics/swings';
 
 /** Raise when what is counted changes, so older batches are never added to newer ones. */
 export const PLAYER_STATS_VERSION = 1;
@@ -18,7 +20,7 @@ export function startPlayerStats() {
   const metrics: Metric[] = [
     new CaptureLocationMetric(), new KDRatioMetric(), new KillStreakMetric(), new MateAndAssistMetric(),
     new PromotionMetric(1), new MoveDistanceMetric(), new PieceLevelMoveInfoMetric(), new MiscMoveFactMetric(),
-    new OutcomeMetric(), new CheckmateMetric(),
+    new OutcomeMetric(), new CheckmateMetric(), new SwingMetric(), new OpponentMetric(),
   ];
   const record = new PlayerRecordMetric();
   return {
