@@ -1,0 +1,31 @@
+name: Aix copy check
+
+# Looks at a second copy of the Lichess games, which has newer months. A few minutes, on the branch below only.
+on:
+  push:
+    branches: [claude/project-thread-qy9o4q]
+    paths: [.github/workflows/aix-check.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - run: pip install --quiet --break-system-packages duckdb
+      - shell: python
+        run: |
+          import duckdb, time
+          base = 'https://huggingface.co/datasets/thomasd1/aix-lichess-database/resolve/main/low_compression/aix_lichess_%s_low.parquet'
+          db = duckdb.connect()
+          db.execute('install aixchess from community; load aixchess; install httpfs; load httpfs')
+          for month in ('2013-01', '2025-10', '2026-08'):
+              print('MONTH', month, db.execute('select sum(num_rows) from parquet_file_metadata(?)', [base % month]).fetchall())
+          for column in db.execute('describe select * from read_parquet(?)', [base % '2026-08']).fetchall(): print('COLUMN', column[:2])
+          for name, args, kind in db.execute("select function_name, parameters, return_type from duckdb_functions() where function_name in ('to_pgn', 'to_uci', 'move_details')").fetchall(): print('FUNCTION', name, args, kind)
+          for month in ('2013-01', '2026-08'):
+              start = time.time()
+              row = db.execute("select * replace (left(movedata::varchar, 40) as movedata), to_pgn(movedata) as pgn from read_parquet(?) limit 1", [base % month]).fetchall()
+              print('ROW', month, str(row)[:1800], round(time.time() - start, 1), 's')
