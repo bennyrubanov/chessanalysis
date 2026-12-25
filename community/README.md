@@ -23,7 +23,7 @@ An analysis has two parts:
 - **`show`** turns the totals into a card: one `number`, up to 12 `bars`, or a chess `board` shaded by square.
   The site draws it, so your card matches the rest of the page in light and dark mode.
 
-[`kit.ts`](kit.ts) lists everything a game contains: each move's piece, squares, captures, checks,
+[`kit.ts`](../engine/community/kit.ts) lists everything a game contains: each move's piece, squares, captures, checks,
 castling and promotion, plus the PGN headers. `game.player` is the side of the player whose page it is, so you can
 count what *they* did: `move.color === player`. It is `null` when unknown, and those games should usually be skipped.
 
@@ -50,7 +50,8 @@ your pull request → checks → Benny merges → checks again → `published` b
 [`publish-community.yml`](../.github/workflows/publish-community.yml) copies only `analyses/` to the
 `published` branch, and only when Benny merged every change. To take an analysis down, revert its pull request.
 
-Changes to `kit.ts` or `check.cjs` don't travel on their own. The site has its own copy, updated by its maintainers.
+The kit and the checks are in [`engine/community/`](../engine/community). The site picks up a change to them when it moves to a
+newer version of the engine.
 
 Building someone else's idea? Add `ideaBy: 'Their name'` and, if they have a page, `ideaLink: 'https://…'`. The card
 credits them too. To change a credit later, open a pull request that edits it.

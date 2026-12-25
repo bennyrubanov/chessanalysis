@@ -1,21 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as lockfile from 'proper-lockfile';
-import { Chess } from './cjsmin/chess';
-import { gameChunks } from './fileReader';
-import {
-  KDRatioMetric,
-  KillStreakMetric,
-  MateAndAssistMetric,
-} from './metrics/captures';
-import { MoveDistanceMetric } from './metrics/distances';
-import { MetadataMetric } from './metrics/misc';
-import {
-  GameWithMostMovesMetric,
-  MiscMoveFactMetric,
-  PieceLevelMoveInfoMetric,
-} from './metrics/moves';
-import { PromotionMetric } from './metrics/promotions';
+import { analyzeFile } from './analyzeFile';
 
 /**
  *
@@ -24,63 +10,9 @@ import { PromotionMetric } from './metrics/promotions';
  */
 export async function main(path: string) {
   console.time('Total Execution Time');
-  await gameIterator(path);
+  const results = await analyzeFile(path);
   console.timeEnd('Total Execution Time');
   return results;
-}
-
-let results = {
-  'Number of games analyzed': 0,
-};
-
-/**
- * Metric functions will ingest a single game at a time
- * @param metricFunctions
- */
-async function gameIterator(path) {
-  const cjsmin = new Chess();
-
-  const gamesGenerator = gameChunks(path);
-  const kdRatioMetric = new KDRatioMetric();
-  const killStreakMetric = new KillStreakMetric();
-  const mateAndAssistMetric = new MateAndAssistMetric();
-  const promotionMetric = new PromotionMetric();
-  const moveDistanceMetric = new MoveDistanceMetric();
-  const gameWithMostMovesMetric = new GameWithMostMovesMetric();
-  const pieceLevelMoveInfoMetric = new PieceLevelMoveInfoMetric();
-  const metadataMetric = new MetadataMetric(cjsmin);
-  const miscMoveFactMetric = new MiscMoveFactMetric();
-  const metrics = [
-    metadataMetric,
-    kdRatioMetric,
-    killStreakMetric,
-    mateAndAssistMetric,
-    promotionMetric,
-    moveDistanceMetric,
-    gameWithMostMovesMetric,
-    pieceLevelMoveInfoMetric,
-    miscMoveFactMetric,
-  ];
-
-  let gameCounter = 0;
-  for await (const { moves, metadata } of gamesGenerator) {
-    gameCounter++;
-    if (gameCounter % 400 == 0) {
-      console.log('number of games ingested: ', gameCounter);
-    }
-
-    for (const metric of metrics) {
-      // with array creation
-      const historyGenerator = cjsmin.historyGeneratorArr(moves, { trackRepetition: false });
-      metric.processGame(Array.from(historyGenerator), metadata);
-    }
-  }
-  results['Number of games analyzed'] = gameCounter;
-  let metricCallsCount = 0;
-  for (const metric of metrics) {
-    metricCallsCount++;
-    results[metric.constructor.name] = metric.aggregate();
-  }
 }
 
 // for use with running index.ts with test sets and print to console

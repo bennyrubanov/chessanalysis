@@ -1,12 +1,22 @@
-import { readFileSync } from 'fs';
+import { readFileSync, readdirSync } from 'fs';
+import { join } from 'path';
 import { Chess } from '../engine/chess';
 
 const replay = (moves: string) => new Chess().historyGeneratorArr(moves);
 
 describe('shared engine', () => {
-  it('imports nothing, so it runs in a browser', () => {
-    const source = readFileSync('engine/chess.ts', 'utf8');
-    expect(source).not.toMatch(/^\s*(import|export .* from)\b|\brequire\(|\bprocess\.|\bBuffer\b/m);
+  it('imports only its own files, so it runs in a browser', () => {
+    const files = (readdirSync('engine', { recursive: true } as any) as any as string[]).filter((file) => file.endsWith('.ts'));
+    expect(files.length).toBeGreaterThan(10);
+    for (const file of files) {
+      const source = readFileSync(join('engine', file), 'utf8');
+      const imports = [...source.matchAll(/\bfrom ['"]([^'"]+)['"]|\bimport\(['"]([^'"]+)/g)].map((m) => m[1] ?? m[2]);
+      for (const name of imports) {
+        const target = join('engine', file, '..', name);
+        expect([file, name, name.startsWith('.') && target.startsWith('engine')]).toEqual([file, name, true]);
+      }
+      expect([file, /\brequire\(|\bprocess\.|\bBuffer\b/.test(source)]).toEqual([file, false]);
+    }
   });
 
   it('keeps the recorded queen a queen when its promotion is undone', () => {

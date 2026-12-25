@@ -6,11 +6,11 @@ const os = require('node:os');
 const path = require('node:path');
 process.env.TS_NODE_COMPILER_OPTIONS = JSON.stringify({ module: 'commonjs' });
 require('ts-node/register/transpile-only');
-const { Chess } = require('../src/cjsmin/chess');
+const { Chess } = require('../engine/chess');
 const kit = require('./kit');
-const { sampleGames, chesscomGames, lichessGames } = require('./games.cjs');
+const { sampleGames, chesscomGames, lichessGames } = require('../engine/community/games.cjs');
 const { commentFor } = require('./comment.cjs');
-const { codeProblems, checkAll } = require('./check.cjs');
+const { codeProblems, checkAll } = require('../engine/community/check.cjs');
 
 const chess = new Chess();
 const replay = moves => chess.historyGeneratorArr(moves);

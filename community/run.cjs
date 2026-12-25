@@ -7,10 +7,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 process.env.TS_NODE_COMPILER_OPTIONS = JSON.stringify({ module: 'commonjs' });
 require('ts-node/register/transpile-only');
-const { Chess } = require('../src/cjsmin/chess');
+const { Chess } = require('../engine/chess');
 const kit = require('./kit');
-const { checkAll } = require('./check.cjs');
-const { sampleGames, splitGames, chesscomGames, lichessGames } = require('./games.cjs');
+const { checkAll } = require('../engine/community/check.cjs');
+const { sampleGames, splitGames, chesscomGames, lichessGames } = require('../engine/community/games.cjs');
 const { cardMarkdown, plain } = require('./show.cjs');
 
 async function games(args) {

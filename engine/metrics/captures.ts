@@ -1,7 +1,12 @@
-import { ALL_SQUARES, Piece, PrettyMove, UASymbol } from "../cjsmin/chess";
-import { BoardAndPieceMap, UAPMap } from "../types";
-import { createBoardAndPieceMap, createBoardMap, createUAPMap } from "../utils";
-import { Metric } from "./metric";
+import {
+  ALL_SQUARES,
+  Piece,
+  PrettyMove,
+  UASymbol,
+} from '../chess';
+import { BoardAndPieceMap, UAPMap } from '../types';
+import { createBoardAndPieceMap, createBoardMap, createUAPMap } from '../utils';
+import { counts, type GameHistory, type Metric, type Side } from './metric';
 
 export class KillStreakMetric implements Metric {
   killStreakMap: {
@@ -9,7 +14,7 @@ export class KillStreakMetric implements Metric {
       killStreaks: number;
     };
   };
-  maxKillStreakGame: string[];
+  maxKillStreakGame: string[]
   maxKillStreak: number;
   maxKillStreakPiece: UASymbol[];
 
@@ -33,18 +38,18 @@ export class KillStreakMetric implements Metric {
       maxKillStreak: this.maxKillStreak,
       maxKillStreakPiece: this.maxKillStreakPiece,
       maxKillStreakGame: this.maxKillStreakGame,
-    };
+    }
   }
 
   logResults(): void {
-    console.log("Kill streak map", this.killStreakMap);
+    console.log('Kill streak map', this.killStreakMap);
     console.log(`Max Kill Streak: ${this.maxKillStreak}`);
     console.log(`Max Kill Streak Piece: ${this.maxKillStreakPiece}`);
-    console.log(`Game(s) with max kill streak(s): ${this.maxKillStreakGame}`);
+    console.log(`Game(s) with max kill streak(s): ${this.maxKillStreakGame}`)
   }
 
   getMaxKillStreak(
-    game: { move: PrettyMove; board: Piece[] }[],
+    game: GameHistory,
     startingIndex: 0 | 1, // assume games have at least 2 moves
     gameLink: string
   ) {
@@ -55,7 +60,7 @@ export class KillStreakMetric implements Metric {
     while (i < game.length) {
       const move = game[i].move;
       // if the move is a capture or a mate, it counts towards kill streaks
-      if (move.capture || move.originalString.includes("#")) {
+      if (move.capture || move.originalString.includes('#')) {
         // streak has been reset because new piece captures
         if (streakLength === 0) {
           streakPiece = move.uas;
@@ -73,7 +78,8 @@ export class KillStreakMetric implements Metric {
           );
           this.checkMaxes(streakPiece, gameLink, streakLength);
 
-          streakLength = 0; // reset streak
+          streakPiece = move.uas;
+          streakLength = 1; // The switching capture starts the next streak.
         }
       }
       i += 2;
@@ -86,32 +92,38 @@ export class KillStreakMetric implements Metric {
         streakLength
       );
       this.checkMaxes(streakPiece, gameLink, streakLength);
+
     }
   }
-
-  checkMaxes(streakPiece: UASymbol, gameLink: string, streakLength: number) {
+  
+  checkMaxes(
+    streakPiece: UASymbol,
+    gameLink: string,
+    streakLength: number,
+  ) {
     // update maxes
     if (streakLength > this.maxKillStreak) {
       this.maxKillStreak = streakLength;
       this.maxKillStreakPiece = [streakPiece as UASymbol];
       this.maxKillStreakGame = [gameLink];
-    } else if (streakLength === this.maxKillStreak) {
-      this.maxKillStreakPiece.push(streakPiece as UASymbol);
+    }
+    else if (streakLength === this.maxKillStreak) {
+      this.maxKillStreakPiece.push(streakPiece as UASymbol)
       this.maxKillStreakGame.push(gameLink);
     }
   }
 
   processGame(
-    game: { move: PrettyMove; board: Piece[] }[],
-    metadata?: string[]
+    game: GameHistory,
+    metadata?: string[],
+    side?: Side
   ) {
-    const gameLink = metadata
-      .find((item) => item.startsWith('[Site "'))
-      ?.replace('[Site "', "")
-      ?.replace('"]', "");
+    const gameLink = metadata.find((item) => item.startsWith('[Site "'))
+    ?.replace('[Site "', '')
+    ?.replace('"]', '');
 
-    this.getMaxKillStreak(game, 0, gameLink);
-    this.getMaxKillStreak(game, 1, gameLink);
+    if (side !== 'black') this.getMaxKillStreak(game, 0, gameLink);
+    if (side !== 'white') this.getMaxKillStreak(game, 1, gameLink);
   }
 }
 
@@ -140,31 +152,25 @@ export class KDRatioMetric implements Metric {
 
   logResults(): void {
     // KDR facts
-    console.log("KDR FACTS (INCLUDING CHECKMATES AS KILLS):");
+    console.log('KDR FACTS (INCLUDING CHECKMATES AS KILLS):');
     console.log(
       `Piece with the highest KD ratio: ${this.pieceWithHighestKDRatio}`
     );
-    console.log(
-      "Kills, deaths, and revenge kills  for each unambiguous piece:"
-    ),
+    console.log('Kills, deaths, and revenge kills  for each unambiguous piece:'),
       console.table(this.KDMap);
     console.log(
-      "Kill Death Ratios for each unambiguous piece: " +
+      'Kill Death Ratios for each unambiguous piece: ' +
         JSON.stringify(this.kdRatios, null, 2)
     );
-    console.log("\n");
-    console.log(
-      "KDRs TAKING INTO ACCOUNT PIECE VALUES (Pawn 1 point, Knight 3 points, Bishop 3 points, Rook 5 points, Queen 9 points, King 4 points): "
-    );
+    console.log('\n')
+    console.log("KDRs TAKING INTO ACCOUNT PIECE VALUES (Pawn 1 point, Knight 3 points, Bishop 3 points, Rook 5 points, Queen 9 points, King 4 points): ")
     console.log(
       `Piece with the highest KD ratio (taking into account piece values): ${this.pieceWithHighestKDRatioValues}`
     );
-    console.log(
-      "Kills, Deaths, and for each unambiguous piece (taking into account piece values):"
-    ),
+    console.log('Kills, Deaths, and for each unambiguous piece (taking into account piece values):'),
       console.table(this.KDValuesMap);
     console.log(
-      "Kill Death Ratios for each unambiguous piece (taking into account piece values): " +
+      'Kill Death Ratios for each unambiguous piece (taking into account piece values): ' +
         JSON.stringify(this.kdRatiosValues, null, 2)
     );
   }
@@ -209,19 +215,20 @@ export class KDRatioMetric implements Metric {
 
     // repeat for the KDRatios taking into account piece values
     let maxKDRatioValues = 0;
-    let pieceWithHighestKDRatioValues: UASymbol[] = [];
+    let pieceWithHighestKDRatioValues: UASymbol[]=[];
 
     for (const uas of Object.keys(KDRatiosValues)) {
       if (KDRatiosValues[uas] > maxKDRatioValues) {
         maxKDRatioValues = KDRatiosValues[uas];
         pieceWithHighestKDRatioValues = [uas as UASymbol];
-      } else if (KDRatiosValues[uas] === maxKDRatio) {
+      } else if (KDRatiosValues[uas] === maxKDRatioValues) {
         pieceWithHighestKDRatioValues.push(uas as UASymbol); // tie, add to the array
       }
     }
 
     this.kdRatiosValues = KDRatiosValues;
     this.pieceWithHighestKDRatioValues = pieceWithHighestKDRatioValues;
+
 
     return {
       maxKDRatio,
@@ -251,55 +258,58 @@ export class KDRatioMetric implements Metric {
 
   // calculates piece with highest K/D ratio and also contains  by that piece
   processGame(
-    game: { move: PrettyMove; board: Piece[] }[],
-    metadata?: string[]
+    game: GameHistory,
+    metadata?: string[],
+    side?: Side
   ) {
-    // @ts-ignore initialize with no capture
-    let previousMove: PrettyMove = {};
+    let previousMove: PrettyMove | undefined;
     for (const { move } of game) {
-      if (move.capture) {
-        this.KDMap[move.uas].kills++;
+      if (move.capture && counts(move.capture.uas, side)) {
         this.KDMap[move.capture.uas].deaths++;
-
         this.KDValuesMap[move.capture.uas].deaths++;
+      }
+      if (move.capture && counts(move.uas, side)) {
+        this.KDMap[move.uas].kills++;
 
         // identify kill values based on captured piece type
-        if (move.capture.type === "p") {
+        if (move.capture.type === 'p') {
           this.KDValuesMap[move.uas].valueKills++;
-        } else if (move.capture.type === "n" || move.capture.type === "b") {
+        } else if (move.capture.type === 'n' || move.capture.type === 'b') {
           this.KDValuesMap[move.uas].valueKills += 3;
-        } else if (move.capture.type === "k") {
+        } else if (move.capture.type === 'k') {
           this.KDValuesMap[move.uas].valueKills += 4; // king's fighting value valued around 4 points in https://en.wikipedia.org/wiki/Chess_piece_relative_value
-        } else if (move.capture.type === "r") {
+        } else if (move.capture.type === 'r') {
           this.KDValuesMap[move.uas].valueKills += 5;
-        } else if (move.capture.type === "q") {
+        } else if (move.capture.type === 'q') {
           this.KDValuesMap[move.uas].valueKills += 9;
-        }
+        } 
 
         // identify a revenge kill if the previous move and the current move contained a capture, and the square moved to in the previous move is the same as the square moved to in this move
-        if (previousMove.capture && move.to === previousMove.to) {
+        if (previousMove?.capture && move.to === previousMove.to) {
           this.KDMap[move.uas].revengeKills++;
         }
-        previousMove = move;
       }
+      previousMove = move;
     }
 
     const lastMove = game[game.length - 1].move;
     // Check if the game is in checkmate after the last move
-    if (lastMove.originalString.includes("#")) {
-      const unambigMatingPiece = lastMove.uas;
-      this.KDMap[unambigMatingPiece].kills++;
-      this.KDValuesMap[unambigMatingPiece].valueKills++; // king kill counts as 1 point
-
+    if (lastMove.originalString.includes('#')) {
       // only kings can get mated, and we know whose move it is
-      const matedKing = lastMove.color === "w" ? "k" : "K";
-      this.KDMap[matedKing].deaths++;
-      this.KDValuesMap[matedKing].deaths++;
+      const matedKing = lastMove.color === 'w' ? 'k' : 'K';
+      if (counts(matedKing, side)) {
+        this.KDMap[matedKing].deaths++;
+        this.KDValuesMap[matedKing].deaths++;
+      }
+      if (counts(lastMove.uas, side)) {
+        this.KDMap[lastMove.uas].kills++;
+        this.KDValuesMap[lastMove.uas].valueKills++; // king kill counts as 1 point
 
-      // A revenge kill can occur by checkmate too
-      const secondToLastMove = game[game.length - 2].move;
-      if (secondToLastMove.capture && secondToLastMove.uas === matedKing) {
-        this.KDMap[lastMove.uas].revengeKills++;
+        // A revenge kill can occur by checkmate too
+        const secondToLastMove = game[game.length - 2].move;
+        if (secondToLastMove.capture && secondToLastMove.uas === matedKing) {
+          this.KDMap[lastMove.uas].revengeKills++;
+        }
       }
     }
   }
@@ -341,40 +351,36 @@ export class MateAndAssistMetric implements Metric {
   aggregate() {
     return {
       mateAndAssistMap: this.mateAndAssistMap,
-      matedCounts: this.matedCounts,
+      matedCounts: this.matedCounts
     };
   }
 
-  logResults() {}
+  logResults() {
+    
+  }
 
   // One edge case currently unaccounted for is when pieces "share" a mate, or check. This can be at most 2 due to discovery
   // checks (currently we disregard this by just saying the last piece to move is the "mating piece")
   processGame(
-    game: { move: PrettyMove; board: Piece[] }[],
-    metadata?: string[]
-  ) {
+    game: GameHistory,
+    metadata?: string[],
+    side?: Side
+    ) {
+
     // Take no action if the game didn't end in checkmate
-    if (!game[game.length - 1].move.originalString.includes("#")) {
+    if (!game[game.length - 1].move.originalString.includes('#')) {
       return;
     }
 
     const lastMove = game[game.length - 1].move;
 
+    // increment the mated (death) count of the mated king
+    const matedKing = lastMove.color === 'w' ? 'k' : 'K';
+    if (counts(matedKing, side)) this.matedCounts[matedKing]++;
+    // Mates and assists all belong to the side that mated
+    if (!counts(lastMove.uas, side)) return;
     // increment the mate count of the mating piece
     this.mateAndAssistMap[lastMove.uas].mates++;
-    if (lastMove.uas === "k" || lastMove.uas === "K") {
-      console.log(
-        `code identified a king as having a mate (caused by discovered check). move: ${lastMove.originalString}`
-      );
-      const gameLink = metadata
-        .find((item) => item.startsWith('[Site "'))
-        ?.replace('[Site "', "")
-        ?.replace('"]', "");
-      console.log(`game: ${gameLink}`);
-    }
-
-    // increment the mated (death) count of the mated king
-    this.matedCounts[lastMove.color === "w" ? "k" : "K"]++;
 
     // The fastest possible checkmate is in 2 moves, so we do have to check for out of bounds
 
@@ -382,7 +388,7 @@ export class MateAndAssistMetric implements Metric {
     if (game.length > 2) {
       const assistMove = game[game.length - 3].move;
       if (
-        assistMove.originalString.includes("+") &&
+        assistMove.originalString.includes('+') &&
         assistMove.uas !== lastMove.uas
       ) {
         this.mateAndAssistMap[assistMove.uas].assists++;
@@ -392,7 +398,8 @@ export class MateAndAssistMetric implements Metric {
       if (game.length > 4) {
         const hockeyAssistMove = game[game.length - 5].move;
         if (
-          hockeyAssistMove.originalString.includes("+") &&
+          assistMove.originalString.includes('+') &&
+          hockeyAssistMove.originalString.includes('+') &&
           assistMove.uas !== lastMove.uas
         ) {
           this.mateAndAssistMap[hockeyAssistMove.uas].hockeyAssists++;
@@ -402,48 +409,18 @@ export class MateAndAssistMetric implements Metric {
   }
 }
 
+// Both sides. For en passant, count the square the capturing pawn lands on.
 export class CaptureLocationMetric implements Metric {
-  captureLocationMap: BoardAndPieceMap<{ captures: number; captured: number }>;
+  private counts: Record<string, number> = {};
 
-  constructor() {
-    this.clear();
-  }
-
-  clear(): void {
-    const newMap = {};
-    for (const square of ALL_SQUARES) {
-      newMap[square] = createUAPMap({ captures: 0, captured: 0 });
-    }
-    this.captureLocationMap = newMap as any;
-  }
-
-  processGame(
-    game: { move: PrettyMove; board: Piece[] }[],
-    metadata?: string[]
-  ) {
-    let lastMove: PrettyMove;
-    for (const { move, board } of game) {
-      if (move.capture) {
-        this.captureLocationMap[move.to][move.uas].captures++;
-        this.captureLocationMap[move.to][move.capture.uas].captured++;
-      }
-      lastMove = move;
+  processGame(game: GameHistory, _metadata?: string[], side?: Side) {
+    for (const { move } of game) {
+      if (move.capture && counts(move.uas, side)) this.counts[move.to] = (this.counts[move.to] ?? 0) + 1;
     }
   }
 
   aggregate() {
-    // Gets a capture total for each square
-    const captureTotals = createBoardMap({ captures: 0, captured: 0 });
-    for (const square of Object.keys(this.captureLocationMap)) {
-      for (const uas of Object.keys(this.captureLocationMap[square])) {
-        captureTotals[square].captures +=
-          this.captureLocationMap[square][uas].captures;
-        captureTotals[square].captured +=
-          this.captureLocationMap[square][uas].captured;
-      }
-    }
-
-    return captureTotals;
+    return { capturesBySquare: { ...this.counts } };
   }
 }
 
@@ -477,9 +454,9 @@ export class MatingSquareMetric implements Metric {
 
   // One edge case currently unaccounted for is when pieces "share" a mate, or check. This can be at most 2 due to discovery
   // checks (currently we disregard this by just saying the last piece to move is the "mating piece")
-  processGame(game: { move: PrettyMove; board: Piece[] }[]) {
+  processGame(game: GameHistory) {
     // Take no action if the game didn't end in checkmate
-    if (!game[game.length - 1].move.originalString.includes("#")) {
+    if (!game[game.length - 1].move.originalString.includes('#')) {
       return;
     }
 
