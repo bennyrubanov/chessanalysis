@@ -1,25 +1,24 @@
 # Counting every Lichess game
 
-Options compared on December 25, 2026. Nothing is rented or started. Reads are in [the evidence tracker](evidence/full-lichess.md).
+Measured on December 25, 2026. The full run has not started. Reads are in [the evidence tracker](evidence/full-lichess.md).
 
-- **Size:** 8,410,854,903 standard rated games from January 2013 through November 2026 ([Lichess's counts](https://database.lichess.org/standard/counts.txt)). About 95 million more arrive each month. The download is over 2 TB.
-- **Speed used below:** the faster engine is about 2.8 times the old one. The first 200,000-game trial on a GitHub runner did about 2,080 games a second with the old engine, download included, so the table assumes about 5,800 with the new one. A second trial took about 152 seconds instead of 97, so GitHub's machines vary. That is about 1,600 vCPU-hours for every game. A cloud container did 15,400, which would be about 600.
-- **Not measured:** how fast database.lichess.org serves large or parallel downloads. It could be the real limit everywhere below.
+- **Size:** 8,410,854,903 standard rated games through November 2026 ([Lichess's counts](https://database.lichess.org/standard/counts.txt)). About 95 million more arrive each month.
+- **The limit was the download.** database.lichess.org gave a GitHub runner about 1.2 MB a second, and about 1 MB a second each to four downloads at once. One month is about 31 GB, so about 7 hours on one download.
+- **The way round it:** Lichess's [copy on Hugging Face](https://huggingface.co/datasets/Lichess/standard-chess-games) gave the same kind of runner 183 MB a second. It covers January 2013 through September 2025, about 7.1 billion games, in files of up to about 1.4 million games. For January 2013 it gave the same totals as Lichess's own file.
+- **Real speed:** one 4-vCPU GitHub runner downloaded, converted and counted 1,394,617 games from January 2025 in 110 seconds, about 12,700 a second.
 
-| Where | Time | Cost | Notes |
+| Where | Time for the Hugging Face part | Cost | Notes |
 | --- | --- | --- | --- |
-| GitHub, old engine | 47 days on one runner, 2 to 3 on 20 | $0 | A month would take about 13 hours, over the 6-hour job limit |
-| GitHub, faster engine | 17 days on one, about 20 hours on 20 | $0 | A month takes about 4.5 hours. [Terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features) bar disproportionate load and may suspend an account |
-| [Railway](https://railway.com/pricing) Hobby, 288 vCPUs | 2 to 6 hours of counting | about $20 to $60 | Needs the paid plan and a small container |
-| [Cloudflare Containers](https://developers.cloudflare.com/containers/platform/pricing/) | about the same | about $60 to $165 | Needs the $5 plan, and more setup |
-| AWS spot, 192 vCPUs | 3 to 9 hours | about $10 to $25 at $3 an hour | Needs a raised quota. The machine can be taken back mid-run |
-| Hetzner, 48 vCPUs | 13 to 34 hours | about €17 to €46 | Its cheap 16-vCPU machines were sold out. New accounts have a low limit for the first month |
-| Claude cloud sessions | about 6 days on one, 15 hours on 10 | plan usage | Four vCPUs at the 15,400 measured above. The network must allow database.lichess.org, and each session has to stay awake |
+| GitHub, 5 runners | about 31 hours | $0 | [Terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features) bar disproportionate load. About 160 runner-hours in all |
+| GitHub, 20 runners | about 8 hours | $0 | The most a free account can run at once |
+| [Railway](https://railway.com/pricing) Hobby | a few hours | about $25 | If its processors match GitHub's. Needs the paid plan |
+| [Cloudflare Containers](https://developers.cloudflare.com/containers/platform/pricing/) | a few hours | about $75 | Same assumption. Each processor comes with 3 GB of memory |
+| Claude cloud, 5 sessions | about the same as GitHub's 5 | plan usage | Same size of machine. Its network must allow huggingface.co, and each session has to stay awake |
 
-## Plan
+October 2025 onward (14 months, about 1.3 billion games) must come from Lichess. With four downloads of one file at a time, that is about 2 hours a month.
 
-1. Merge the faster engine.
-2. Count one full month on GitHub and record the download speed.
-3. Rent for the back catalogue, then add each new month on GitHub.
+## Run it
 
-Save each month's result separately, so an interrupted run repeats one month at most.
+`python3 scripts/huggingface-to-pgn.py file.parquet | node scripts/analyze-dataset.cjs --out batches.jsonl`
+
+Keep each file's result, so an interrupted run repeats only that file. `scripts/speed-test.sh` measures any other machine.

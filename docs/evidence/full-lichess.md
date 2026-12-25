@@ -38,3 +38,22 @@ Settled by: One full month on GitHub, then two at once
 | Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-25 01:17 | unknown | database.lichess.org and a web search | No stated limit found | https://database.lichess.org/ |  |
+| 2026-12-25 01:34 | proven | Actions run 51701775881 | One download 1.25 MB/s; four at once 0.80 to 1.50 MB/s each | https://github.com/bennyrubanov/chessanalysis/actions/runs/51701775881 | Measured on a GitHub runner |
+
+## full-lichess/5: The Hugging Face copy gives the same totals as Lichess's own file for January 2013
+
+Fresh for: always
+Not shown: The same for later months
+
+| Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-25 01:34 | proven | Actions run 51702217654 | 121,332 games from each, identical checksum of the sorted batches | https://github.com/bennyrubanov/chessanalysis/actions/runs/51702217654 |  |
+
+## full-lichess/6: A GitHub runner counted 1,394,617 games from January 2025 in 110 seconds, download included
+
+Fresh for: always
+Not shown: Slower runner models
+
+| Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-25 01:34 | proven | Actions run 51702217654 | 4 s download, 106 s to convert and count, on an AMD EPYC 9V45 | https://github.com/bennyrubanov/chessanalysis/actions/runs/51702217654 |  |

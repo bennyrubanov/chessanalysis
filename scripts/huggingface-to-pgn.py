@@ -13,7 +13,7 @@ TAGS = {
     'Black': 'Black',
     'Result': 'Result',
     'UTCDate': "replace(UTCDate::varchar, '-', '.')",
-    'UTCTime': 'UTCTime::varchar',
+    'UTCTime': 'left(UTCTime::varchar, 8)',
     'WhiteElo': "coalesce(WhiteElo::varchar, '?')",
     'BlackElo': "coalesce(BlackElo::varchar, '?')",
     'WhiteRatingDiff': "printf('%+d', WhiteRatingDiff::bigint)",
