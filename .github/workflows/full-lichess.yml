@@ -1,0 +1,73 @@
+name: Count every Lichess game
+
+# Counts every Lichess month that is on Hugging Face, four machines at a time.
+# Starts when .github/full-lichess-run changes on the branch below. Nothing is published from here.
+on:
+  push:
+    branches: [claude/project-thread-qy9o4q]
+    paths: [.github/full-lichess-run]
+
+permissions:
+  contents: read
+
+concurrency: full-lichess
+
+jobs:
+  check:
+    # The same first 200,000 games of January 2024 from Lichess and from the copy must give the same totals.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts && npm run build && pip install --quiet --break-system-packages duckdb==1.5.4
+      - name: Compare with Lichess
+        shell: bash
+        run: |
+          first() { node scripts/analyze-dataset.cjs --games 200000 --players $1.tsv --out $1.jsonl 2>&1 | tail -1; sort $1.jsonl | md5sum | tee $1.sum; }
+          curl -fsSL "https://huggingface.co/datasets/Lichess/standard-chess-games/resolve/main/$(node scripts/full-lichess-plan.cjs 2024-01 0 1 | head -1)" -o one.parquet
+          python3 scripts/huggingface-to-pgn.py one.parquet 2> /dev/null > copy.pgn
+          first copy < copy.pgn
+          { curl -fsSL https://database.lichess.org/standard/lichess_db_standard_rated_2024-01.pgn.zst 2> /dev/null || true; } | { zstd -dc --long=31 2> /dev/null || true; } | first original
+          head -20 copy.pgn
+          cmp copy.sum original.sum
+      - name: A short job end to end
+        run: |
+          mkdir short && cd short && bash ../scripts/count-copy.sh 2024-01 0 2 6
+          cat summary.json && ls -l && xz -T0 -6 batches.jsonl && ls -l batches.jsonl.xz
+      - id: plan
+        run: |
+          node scripts/full-lichess-plan.cjs > matrix.json
+          node -e "console.log('JOBS', JSON.parse(require('fs').readFileSync('matrix.json')).include.length)"
+          echo "matrix=$(cat matrix.json)" >> "$GITHUB_OUTPUT"
+
+  count:
+    needs: check
+    # Only a commit that says so starts the long run.
+    if: contains(github.event.head_commit.message, '[count everything]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.check.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts && npm run build && pip install --quiet --break-system-packages duckdb==1.5.4
+      - run: mkdir job && cd job && bash ../scripts/count-copy.sh ${{ matrix.month }} ${{ matrix.part }} ${{ matrix.parts }} && xz -T0 -6 batches.jsonl players.tsv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: counted-${{ matrix.month }}-${{ matrix.part }}
+          path: |
+            job/batches.jsonl.xz
+            job/players.tsv.xz
+            job/summary.json
+          retention-days: 90
+          overwrite: true

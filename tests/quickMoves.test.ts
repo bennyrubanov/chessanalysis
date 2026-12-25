@@ -40,3 +40,11 @@ it('still rejects moves that are not legal', () => {
   ];
   for (const pgn of illegal) expect(() => new Chess().historyGeneratorArr(pgn)).toThrow('Invalid move');
 });
+
+it('rejects an unneeded file letter in strict mode only', () => {
+  const chess: any = new Chess();
+  chess.load('r1bqkbnr/ppp2ppp/2n5/1B1pP3/4P3/8/PPPP2PP/RNBQK1NR b KQkq - 2 4');
+  expect(chess._moveFromSan('Nge7', true)).toBeNull();
+  expect(chess._moveFromSan('Nge7', false)).toMatchObject({ piece: 'n', to: 0x14 });
+  expect(chess._moveFromSan('Ne7', true)).toMatchObject({ piece: 'n', to: 0x14 });
+});
