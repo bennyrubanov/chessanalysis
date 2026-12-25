@@ -1,6 +1,7 @@
 name: Full month trial
 
-# Compares places to download Lichess games from, a few seconds each. Runs when this file changes on the branch below.
+# Checks the Hugging Face copy of the Lichess games against Lichess's own file, then times a whole file of 2025 games.
+# Runs when this file changes on the branch below. Nothing is published from here.
 on:
   push:
     branches: [claude/project-thread-qy9o4q]
@@ -14,39 +15,46 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  speed:
+  copy:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 25
+    env:
+      COPY: https://huggingface.co/datasets/Lichess/standard-chess-games/resolve/main/data
     steps:
-      - name: Compare download speeds
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts && npm run build && pip install --quiet --break-system-packages duckdb
+      - name: Same totals for January 2013
+        shell: bash
         run: |
-          set=Lichess/standard-chess-games
+          curl -fsSL https://database.lichess.org/standard/lichess_db_standard_rated_2013-01.pgn.zst | zstd -dc > original.pgn
+          curl -fsSL -o 2013.parquet "$COPY/year=2013/month=01/train-00000-of-00001.parquet"
+          python3 scripts/huggingface-to-pgn.py 2013.parquet > copy.pgn
+          head -22 original.pgn; echo ----; head -22 copy.pgn
+          for name in original copy; do
+            node scripts/analyze-dataset.cjs --out $name.jsonl < $name.pgn 2>&1 | tail -1
+            sort $name.jsonl | md5sum
+          done
           node -e "
-            const api = 'https://huggingface.co/api/datasets/$set/tree/main/data';
-            const list = async path => (await fetch(api + path)).json();
-            (async () => {
-              let all = 0;
-              for (const year of await list('')) for (const month of await list(year.path.slice(4))) {
-                const files = await list(month.path.slice(4));
-                const size = files.reduce((sum, f) => sum + f.size, 0);
-                all += size;
-                console.log('MONTH', month.path.slice(5), files.length, (size / 1e9).toFixed(1), 'GB');
-                if (month.path.includes('2025')) require('fs').writeFileSync('paths', files.slice(0, 9).map(f => f.path).join('\\n') + '\\n');
-              }
-              console.log('ALL', (all / 1e12).toFixed(2), 'TB');
-            })();"
-          get() {
-            curl --silent --show-error --location --max-time 40 --output "$2" \
-              --write-out "SPEED $1: status %{http_code}, %{size_download} bytes in %{time_total} s, %{speed_download} a second\n" \
-              "https://huggingface.co/datasets/$set/resolve/main/$3" || true
-          }
-          get 'Hugging Face alone' one.parquet "$(sed -n 1p paths)"
-          for i in 2 3 4 5 6 7 8 9; do get 'Hugging Face 8 at once' /dev/null "$(sed -n ${i}p paths)" & done; wait
-          pip install --quiet --break-system-packages duckdb 2>&1 | tail -1
-          python3 -c "
-          import duckdb, time
-          for row in duckdb.sql(\"select path_in_schema, sum(total_compressed_size)/1e6 mb from parquet_metadata('one.parquet') group by 1 order by 2 desc\").fetchall(): print('COLUMN', *row)
-          t = time.time()
-          n = duckdb.sql(\"select count(*), sum(length(movetext)) from 'one.parquet'\").fetchone()
-          print('READ', n, round(time.time() - t, 1), 's')
-          print('ROW', duckdb.sql(\"select * from 'one.parquet' limit 1\").fetchone())" || python3 -m pip --version
+            const read = name => require('fs').readFileSync(name + '.jsonl', 'utf8').trim().split('\n').map(line => JSON.parse(line)).sort((a, b) => a['Number of games analyzed'] - b['Number of games analyzed']);
+            const [a, b] = [read('original'), read('copy')];
+            const differ = new Set();
+            a.forEach((batch, i) => Object.keys(batch).forEach(key => { if (JSON.stringify(batch[key]) !== JSON.stringify(b[i]?.[key])) differ.add(key); }));
+            console.log('COMPARE batches', a.length, b.length, 'fields that differ:', [...differ].join(', ') || 'none');"
+      - name: Time one 2025 file
+        shell: bash
+        run: |
+          lscpu | grep 'Model name'
+          start=$(date +%s)
+          curl -fsSL -o 2025.parquet "$COPY/year=2025/month=01/train-00000-of-00072.parquet"
+          echo "TIME download $(( $(date +%s) - start )) s"
+          start=$(date +%s)
+          python3 scripts/huggingface-to-pgn.py 2025.parquet > /dev/null
+          echo "TIME convert only $(( $(date +%s) - start )) s"
+          start=$(date +%s)
+          python3 scripts/huggingface-to-pgn.py 2025.parquet | node scripts/analyze-dataset.cjs --out 2025.jsonl 2>&1 | tail -1
+          echo "TIME convert and count $(( $(date +%s) - start )) s"
