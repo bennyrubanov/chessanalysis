@@ -2027,7 +2027,8 @@ export class Chess {
     // strip off any move decorations: e.g Nf3+?! becomes Nf3
     const cleanMove = strippedSan(move);
 
-    const quick = this._quickSan(cleanMove);
+    // The quick reader accepts a file or rank that isn't needed, which strict mode must reject.
+    const quick = strict ? null : this._quickSan(cleanMove);
     if (quick) return quick;
 
     let pieceType = inferPieceType(cleanMove);
