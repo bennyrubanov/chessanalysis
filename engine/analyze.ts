@@ -79,7 +79,7 @@ async function gameIterator(games, cancellationToken: any, updateProgress: () =>
 
   for await (const { moves, metadata } of gamesGenerator) {
     // Yield often enough to handle cancellation without scheduling a timer per game.
-    if (gameCounter % 16 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+    if (gameCounter % 16 === 0) await new Promise(resolve => typeof setImmediate === 'function' ? setImmediate(resolve) : setTimeout(resolve, 0));
 
     if (cancellationToken.isCancelled) {
       console.log('Analysis cancelled, exiting...');
@@ -111,7 +111,7 @@ async function gameIterator(games, cancellationToken: any, updateProgress: () =>
       }
     }
     player.add(history, metadata, playerSide(metadata), opening);
-    community.add(toGame(history, metadata));
+    if (analyses.length) community.add(toGame(history, metadata));
     gameCounter++;
     updateProgress();
   }

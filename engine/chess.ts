@@ -408,7 +408,11 @@ function isDigit(c: string): boolean {
 }
 
 // Converts a 0x88 square to algebraic notation.
+const NAMES64: Square[] = [];
 function algebraic(square: number): Square {
+  return (NAMES64[square] ??= slowAlgebraic(square));
+}
+function slowAlgebraic(square: number): Square {
   const f = file(square);
   const r = rank(square);
   return ('abcdefgh'.substring(f, f + 1) +
@@ -665,6 +669,15 @@ function addMove(
   }
 }
 
+const FLAG_TEXT: string[] = [];
+function flagText(flags: number) {
+  let text = '';
+  for (const flag in BITS) if (BITS[flag] & flags) text += FLAGS[flag];
+  return text;
+}
+const SAN = /^([NBRQK])?([a-h])?([1-8])?(x)?([a-h][1-8])([QRBN])?$/;
+let startBoard: Piece[] | null = null;
+
 export class Chess {
   _board = new Array<Piece>(128);
   _turn: Color = WHITE;
@@ -694,6 +707,147 @@ export class Chess {
     this._history = [];
     this._header = keepHeaders ? this._header : {};
     this._updateSetup(this.fen());
+  }
+
+  _loadStart() {
+    if (!startBoard) {
+      this.load(DEFAULT_POSITION);
+      startBoard = [...this._board];
+      return;
+    }
+    this.finalOccurrences = 0;
+    this._board = [...startBoard];
+    this._kings = { w: Ox88.e1, b: Ox88.e8 };
+    this._turn = WHITE;
+    this._castling = { w: 96, b: 96 };
+    this._epSquare = EMPTY;
+    this._halfMoves = 0;
+    this._moveNumber = 1;
+    this._history = [];
+    this._header = {};
+  }
+
+  // Whether `color` attacks `square`, looking outward from it.
+  _attackedFrom(color: Color, square: number) {
+    const board = this._board;
+    for (const o of PIECE_OFFSETS.n) {
+      const t = square + o;
+      if (t & 0x88) continue;
+      const q = board[t];
+      if (q && q.type === KNIGHT && q.color === color) return true;
+    }
+    const pawn = color === WHITE ? 16 : -16;
+    for (let d = -1; d <= 1; d += 2) {
+      const t = square + pawn + d;
+      if (t & 0x88) continue;
+      const q = board[t];
+      if (q && q.type === PAWN && q.color === color) return true;
+    }
+    for (let j = 0; j < 8; j++) {
+      const o = PIECE_OFFSETS.q[j];
+      const straight = o === 1 || o === -1 || o === 16 || o === -16;
+      let t = square + o;
+      let near = true;
+      while (!(t & 0x88)) {
+        const q = board[t];
+        if (q) {
+          if (q.color === color && (q.type === QUEEN || q.type === (straight ? ROOK : BISHOP) || (near && q.type === KING))) return true;
+          break;
+        }
+        near = false;
+        t += o;
+      }
+    }
+    return false;
+  }
+
+  // The one legal move an ordinary SAN names, or null to leave it to the full parser.
+  private _quickSan(san: string): InternalMove | null {
+    const m = SAN.exec(san);
+    if (!m) return null;
+    const board = this._board;
+    const us = this._turn;
+    const them = swapColor(us);
+    const to = Ox88[m[5] as Square];
+    const target = board[to];
+    if (target ? target.color === us || !m[4] : m[4] && (m[1] || to !== this._epSquare)) return null;
+    const wantFile = m[2] ? m[2].charCodeAt(0) - 97 : -1;
+    const wantRank = m[3] ? 56 - m[3].charCodeAt(0) : -1;
+    const king = this._kings[us];
+    let found = -1;
+    const legal = (from: number) => {
+      const mover = board[from];
+      const ep = !target && m[4] ? to + (us === WHITE ? 16 : -16) : -1;
+      const epPiece = ep >= 0 ? board[ep] : undefined;
+      board[to] = mover;
+      board[from] = undefined;
+      if (ep >= 0) board[ep] = undefined;
+      const bad = this._attackedFrom(them, mover.type === KING ? to : king);
+      board[from] = mover;
+      board[to] = target;
+      if (ep >= 0) board[ep] = epPiece;
+      return !bad;
+    };
+    if (!m[1]) {
+      if (m[3] || !!m[2] !== !!m[4]) return null;
+      const back = us === WHITE ? 16 : -16;
+      const last = to >> 4 === 0 || to >> 4 === 7;
+      if (last !== !!m[6]) return null;
+      let flags = BITS.NORMAL;
+      let from: number;
+      let capture: any;
+      if (m[4]) {
+        from = to + back + wantFile - (to & 7);
+        if (Math.abs(wantFile - (to & 7)) !== 1) return null;
+        if (target) {
+          capture = { type: target.type, uas: target.uas };
+          flags = BITS.CAPTURE;
+        } else {
+          const file = m[5][0];
+          capture = { type: PAWN, uas: us === BLACK ? 'P' + file.toUpperCase() : 'p' + file };
+          flags = BITS.EP_CAPTURE;
+        }
+      } else {
+        from = to + back;
+        if (!board[from]) {
+          from += back;
+          if (from >> 4 !== (us === WHITE ? 6 : 1)) return null;
+          flags = BITS.BIG_PAWN;
+        }
+      }
+      const pawn = board[from];
+      if (!pawn || pawn.type !== PAWN || pawn.color !== us || !legal(from)) return null;
+      const move: any = { color: us, from, to, piece: PAWN, capture, uas: pawn.uas, flags };
+      if (last) {
+        move.promotion = m[6].toLowerCase();
+        move.flags |= BITS.PROMOTION;
+      }
+      return move;
+    }
+    if (m[6]) return null;
+    const type = m[1].toLowerCase() as PieceType;
+    const slides = type !== KNIGHT && type !== KING;
+    for (const o of PIECE_OFFSETS[type]) {
+      let t = to + o;
+      while (!(t & 0x88)) {
+        const q = board[t];
+        if (q) {
+          if (q.type === type && q.color === us && (wantFile < 0 || wantFile === (t & 7)) && (wantRank < 0 || wantRank === t >> 4) && legal(t)) {
+            if (found >= 0) return null;
+            found = t;
+          }
+          break;
+        }
+        if (!slides) break;
+        t += o;
+      }
+    }
+    if (found < 0) return null;
+    return {
+      color: us, from: found, to, piece: type,
+      capture: target ? { type: target.type, uas: target.uas } : undefined,
+      uas: board[found].uas, flags: target ? BITS.CAPTURE : BITS.NORMAL,
+    } as InternalMove;
   }
 
   load(fen: string, keepHeaders = false) {
@@ -931,7 +1085,7 @@ export class Chess {
 
   remove(square: Square) {
     const piece = this.get(square);
-    delete this._board[Ox88[square]];
+    this._board[Ox88[square]] = undefined;
     if (piece && piece.type === KING) {
       this._kings[piece.color] = EMPTY;
     }
@@ -1126,7 +1280,7 @@ export class Chess {
 
   private _isKingAttacked(color: Color) {
     const square = this._kings[color];
-    return square === -1 ? false : this._attacked(swapColor(color), square);
+    return square === -1 ? false : this._attackedFrom(swapColor(color), square);
   }
 
   isAttacked(square: Square, attackedBy: Color) {
@@ -1391,9 +1545,9 @@ export class Chess {
           if (
             !this._board[castlingFrom + 1] &&
             !this._board[castlingTo] &&
-            !this._attacked(them, this._kings[us]) &&
-            !this._attacked(them, castlingFrom + 1) &&
-            !this._attacked(them, castlingTo)
+            !this._attackedFrom(them, this._kings[us]) &&
+            !this._attackedFrom(them, castlingFrom + 1) &&
+            !this._attackedFrom(them, castlingTo)
           ) {
             addMove(
               moves,
@@ -1417,9 +1571,9 @@ export class Chess {
             !this._board[castlingFrom - 1] &&
             !this._board[castlingFrom - 2] &&
             !this._board[castlingFrom - 3] &&
-            !this._attacked(them, this._kings[us]) &&
-            !this._attacked(them, castlingFrom - 1) &&
-            !this._attacked(them, castlingTo)
+            !this._attackedFrom(them, this._kings[us]) &&
+            !this._attackedFrom(them, castlingFrom - 1) &&
+            !this._attackedFrom(them, castlingTo)
           ) {
             addMove(
               moves,
@@ -1479,14 +1633,14 @@ export class Chess {
     this._push(move, originalString);
 
     this._board[move.to] = this._board[move.from];
-    delete this._board[move.from];
+    this._board[move.from] = undefined;
 
     // if ep capture, remove the captured pawn
     if (move.flags & BITS.EP_CAPTURE) {
       if (this._turn === BLACK) {
-        delete this._board[move.to - 16];
+        this._board[move.to - 16] = undefined;
       } else {
-        delete this._board[move.to + 16];
+        this._board[move.to + 16] = undefined;
       }
     }
 
@@ -1508,12 +1662,12 @@ export class Chess {
         const castlingTo = move.to - 1;
         const castlingFrom = move.to + 1;
         this._board[castlingTo] = this._board[castlingFrom];
-        delete this._board[castlingFrom];
+        this._board[castlingFrom] = undefined;
       } else if (move.flags & BITS.QSIDE_CASTLE) {
         const castlingTo = move.to + 1;
         const castlingFrom = move.to - 2;
         this._board[castlingTo] = this._board[castlingFrom];
-        delete this._board[castlingFrom];
+        this._board[castlingFrom] = undefined;
       }
 
       // turn off castling
@@ -1595,7 +1749,7 @@ export class Chess {
     this._board[move.from] = move.promotion
       ? { ...this._board[move.to], type: PAWN }
       : this._board[move.to];
-    delete this._board[move.to];
+    this._board[move.to] = undefined;
 
     if (move.capture) {
       if (move.flags & BITS.EP_CAPTURE) {
@@ -1634,7 +1788,7 @@ export class Chess {
       }
 
       this._board[castlingTo] = this._board[castlingFrom];
-      delete this._board[castlingFrom];
+      this._board[castlingFrom] = undefined;
     }
 
     return move;
@@ -1772,12 +1926,12 @@ export class Chess {
       strict?: boolean; newlineChar?: string; trackRepetition?: boolean
     } = {}
   ): { move: PrettyMove; board: Array<Piece> }[] {
-    this.load(DEFAULT_POSITION);
+    this._loadStart();
     const positions = trackRepetition ? new Map([[this.repetitionKey(), 1]]) : null;
     const result: any[] = [];
 
     // We don't mind destructive deletion of the comments
-    let ms = pgnMoveLine.replace(new RegExp(`({[^}]*})+?`, 'g'), '');
+    let ms = pgnMoveLine.replace(/{[^}]*}/g, '');
 
     // delete move numbers
     ms = ms.replace(/\d+\.(\.\.)?/g, '');
@@ -1814,10 +1968,7 @@ export class Chess {
           this.finalOccurrences = (positions.get(key) ?? 0) + 1;
           positions.set(key, this.finalOccurrences);
         }
-        const prettyMove = {
-          ...this._makePretty(move, moves[halfMove]),
-          originalString: moves[halfMove],
-        };
+        const prettyMove = this._makePretty(move, moves[halfMove]);
         result.push({
           move: prettyMove,
           board: [...this._board], // need to copy the board, not pass a reference to it since we are aggregating and doing one game at a time. Copying this is SLOW
@@ -1875,6 +2026,9 @@ export class Chess {
   private _moveFromSan(move: string, strict = true): InternalMove | null {
     // strip off any move decorations: e.g Nf3+?! becomes Nf3
     const cleanMove = strippedSan(move);
+
+    const quick = this._quickSan(cleanMove);
+    if (quick) return quick;
 
     let pieceType = inferPieceType(cleanMove);
 
@@ -2013,13 +2167,7 @@ export class Chess {
   ): PrettyMove {
     const { color, piece, from, to, flags, capture, promotion } = uglyMove;
 
-    let prettyFlags = '';
-
-    for (const flag in BITS) {
-      if (BITS[flag] & flags) {
-        prettyFlags += FLAGS[flag];
-      }
-    }
+    const prettyFlags = (FLAG_TEXT[flags] ??= flagText(flags));
 
     const fromAlgebraic = algebraic(from);
     const toAlgebraic = algebraic(to);
