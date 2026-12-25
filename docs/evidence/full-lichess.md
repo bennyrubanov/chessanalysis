@@ -28,6 +28,7 @@ Not shown: Whether the download or the engine was the limit
 | Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-25 01:17 | proven | GitHub Actions run 51699522808 | 200,000 games in the 97 s counting step, download included | https://github.com/bennyrubanov/chessanalysis/actions/runs/51699522808 |  |
+| 2026-12-25 01:19 | proven | The dataset thread's second trial, run 51700014671 | 200,000 games in about 152 s, against 97 s in the first trial, so machines vary | https://github.com/bennyrubanov/chessanalysis/actions/runs/51700014671 |  |
 
 ## full-lichess/4: How fast Lichess serves parallel downloads
 
