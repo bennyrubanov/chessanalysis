@@ -12,6 +12,7 @@ import { PromotionMetric } from './metrics/promotions';
 import { playerSide, startRun, toGame, type Analysis } from './community/kit';
 import { findOpening } from './findOpening';
 import { startPlayerStats } from './playerStats';
+import { startTrophies } from './trophies';
 
 export class InvalidGameError extends Error {}
 
@@ -71,6 +72,7 @@ async function gameIterator(games, cancellationToken: any, updateProgress: () =>
 
   // Contributed analyses. One that fails is left out and never affects the site's own metrics.
   const player = startPlayerStats();
+  const trophies = startTrophies();
   const community = startRun(analyses, (id, error) => console.error(`Community analysis ${id} stopped:`, error));
 
   let gameCounter = 0;
@@ -111,6 +113,7 @@ async function gameIterator(games, cancellationToken: any, updateProgress: () =>
       }
     }
     player.add(history, metadata, playerSide(metadata), opening);
+    trophies.add(history, metadata, playerSide(metadata), () => cjsmin.isStalemate());
     if (analyses.length) community.add(toGame(history, metadata));
     gameCounter++;
     updateProgress();
@@ -119,6 +122,6 @@ async function gameIterator(games, cancellationToken: any, updateProgress: () =>
   if (!gameCounter) return null; // every game was left out
   const results = { 'Number of games analyzed': gameCounter };
   for (const metric of metrics) Object.assign(results, metric.aggregate());
-  Object.assign(results, { you: player.results(), community: community.results() });
+  Object.assign(results, { you: player.results(), trophies: trophies.results(), community: community.results() });
   return results;
 }
