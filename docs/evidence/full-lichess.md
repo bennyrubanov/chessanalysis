@@ -84,3 +84,21 @@ Settled by: More runs
 | Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-25 01:59 | likely | Actions runs 51702217654 and 51703479936 | 1,394,617 games in 110 s and 1,410,852 in 201 s | https://github.com/bennyrubanov/chessanalysis/actions/runs/51703479936 |  |
+
+## full-lichess/10: The games left out of the statistics have no moves, apart from rare illegal ones
+
+Fresh for: always
+Not shown: Every month; three were checked
+
+| Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-25 20:16 | proven | Actions runs 51837638770, 51839742999 and 51841147679 | Games without a move equal the games left out in January 2015 (13,720) and April 2026 (378,487). May 2015 has 19,639, plus one game that castles after its rook moved, which python-chess also rejects | https://github.com/bennyrubanov/chessanalysis/actions/runs/51841147679 |  |
+
+## full-lichess/11: Claude cloud counted two full months that match Lichess's counts exactly
+
+Fresh for: always
+Not shown: How much of the Claude plan it used
+
+| Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-25 19:35 | proven | The cloud thread's summary files | August 2025: 92,695,519 games. April 2026: 89,962,564 games in 6,519 s | summary.json from scripts/count-copy.sh for each month |  |
