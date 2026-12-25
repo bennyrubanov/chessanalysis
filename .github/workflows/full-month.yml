@@ -1,7 +1,6 @@
 name: Full month trial
 
-# Counts one whole Lichess month and prints how fast it went. Runs when this file changes on the branch below.
-# Nothing is published from here.
+# Compares places to download Lichess games from, a few seconds each. Runs when this file changes on the branch below.
 on:
   push:
     branches: [claude/project-thread-qy9o4q]
@@ -10,56 +9,36 @@ on:
 permissions:
   contents: read
 
-concurrency: full-month
-
-env:
-  MONTH: 2026-11
-  FILES: https://database.lichess.org/standard/lichess_db_standard_rated_
+concurrency:
+  group: full-month
+  cancel-in-progress: true
 
 jobs:
-  count:
+  speed:
     runs-on: ubuntu-latest
-    timeout-minutes: 355
+    timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm ci --ignore-scripts
-      - run: npm run build
-      - name: Download speed, alone and two at once
+      - name: Compare download speeds
         run: |
-          part() {
-            curl --fail --silent --show-error --location --range "$1" --output /dev/null \
-              --write-out "SPEED $2 %{speed_download} bytes a second\n" "$FILES$MONTH.pgn.zst"
+          lichess=https://database.lichess.org/standard/lichess_db_standard_rated_2026-11.pgn.zst
+          set=Lichess/standard-chess-games
+          get() {
+            curl --silent --show-error --location --max-time 30 --range "$2" --output /dev/null \
+              --write-out "SPEED $1: status %{http_code}, %{size_download} bytes in %{time_total} s, %{speed_download} a second\n" "$3" || true
           }
-          lscpu | grep 'Model name'
-          curl --silent --head --location "$FILES$MONTH.pgn.zst" | grep -i content-length
-          part 0-299999999 alone
-          part 300000000-599999999 paired & part 600000000-899999999 paired & wait
-      - name: Count games
-        shell: bash
-        run: |
-          # Stops before GitHub's 6-hour limit, so a slow machine still reports how far it got.
-          start=$(date +%s)
-          curl --fail --silent --show-error --location "$FILES$MONTH.pgn.zst" \
-            | zstd -dc --long=31 \
-            | timeout 335m node scripts/analyze-dataset.cjs --out batches.jsonl 2> progress.txt &
-          job=$!
-          while sleep 300 && kill -0 $job 2>/dev/null; do
-            echo "PROGRESS $(( $(date +%s) - start )) s, $(tail -1 progress.txt), load $(cut -d' ' -f1 /proc/loadavg)"
-          done
-          code=0; wait $job || code=$?
-          tail -3 progress.txt
-          echo "TOTAL $(( $(date +%s) - start )) s, exit $code"
-          xz -T0 -6 batches.jsonl
-          ls -l batches.jsonl.xz
-          exit $code
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: full-month-${{ env.MONTH }}
-          path: batches.jsonl.xz
-          retention-days: 30
+          curl --silent --head --location "$lichess" | grep -iE 'content-length|server|HTTP'
+          get 'Lichess alone' 0-499999999 "$lichess"
+          for i in 1 2 3 4; do get "Lichess 4 at once" "${i}000000000-${i}499999999" "$lichess" & done; wait
+          get 'Lichess torrent file' 0-9999999 "$lichess.torrent"
+          curl --silent --location "$lichess.torrent" | strings | grep -oE 'https?://[^ ]{5,120}' | head -5
+          curl --silent "https://huggingface.co/api/datasets/$set/tree/main/data?recursive=false" | head -c 1500; echo
+          curl --silent "https://huggingface.co/api/datasets/$set/tree/main/data/year=2026/month=11?recursive=true" > files.json
+          node -e "
+            const files = JSON.parse(require('fs').readFileSync('files.json'));
+            if (!Array.isArray(files)) { console.log('FILES', JSON.stringify(files)); process.exit(); }
+            console.log('FILES', files.length, 'total', files.reduce((sum, f) => sum + f.size, 0), files[0]?.path);
+            require('fs').writeFileSync('paths', files.slice(0, 5).map(f => f.path).join('\n') + '\n');"
+          if [ -f paths ]; then
+            get 'Hugging Face alone' 0-999999999 "https://huggingface.co/datasets/$set/resolve/main/$(sed -n 1p paths)"
+            for i in 2 3 4 5; do get 'Hugging Face 4 at once' 0-999999999 "https://huggingface.co/datasets/$set/resolve/main/$(sed -n ${i}p paths)" & done; wait
+          fi
