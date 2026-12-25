@@ -4,7 +4,7 @@
 // Each output line is one batch's results from engine/analyze.ts. chessis.fun adds batches together.
 // Player names are most of a batch, so they are counted here. The last line lists the most active ones instead.
 // Run `npm run build` first.
-const { createWriteStream } = require('node:fs');
+const { createWriteStream, writeFileSync } = require('node:fs');
 const { availableParallelism } = require('node:os');
 const { once } = require('node:events');
 const { Worker, isMainThread, parentPort } = require('node:worker_threads');
@@ -99,6 +99,8 @@ async function main() {
   await Promise.all(workers.map(worker => worker.terminate()));
   const most = [...players].sort((a, b) => b[1] - a[1]).slice(0, 20);
   out.end(JSON.stringify({ players: players.size, most }) + '\n');
+  // Every name, so that months counted on different machines can still be added together.
+  if (option('players')) writeFileSync(option('players'), [...players].map(([name, games]) => `${name}\t${games}\n`).join(''));
   await once(out, 'finish');
   console.error(`Done: ${read} games read, ${analyzed} analyzed, ${read - analyzed} left out`);
   const short = Number.isFinite(limit) && read < limit;
