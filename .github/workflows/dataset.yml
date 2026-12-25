@@ -1,0 +1,48 @@
+name: Dataset totals
+
+# Counts one Lichess month with the shared engine. Runs when this file changes on the branch below,
+# so set GAMES or MONTH and push. The results are only an artifact: nothing is published from here.
+on:
+  push:
+    branches: [claude/project-thread-svfvse]
+    paths: [.github/workflows/dataset.yml]
+
+permissions:
+  contents: read
+
+concurrency: dataset
+
+env:
+  MONTH: 2024-01
+  GAMES: 200000
+
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - name: Count games
+        # The script fails if the download stops before GAMES games.
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --location \
+            "https://database.lichess.org/standard/lichess_db_standard_rated_$MONTH.pgn.zst" \
+            | zstd -dc --long=31 \
+            | node scripts/analyze-dataset.cjs --games "$GAMES" --out batches.jsonl 2> progress.txt \
+            || [ "${PIPESTATUS[2]}" -eq 0 ] || { tail -20 progress.txt; exit 1; }
+          tail -3 progress.txt
+          ls -l batches.jsonl
+          gzip -9 batches.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: batches-${{ env.MONTH }}-${{ env.GAMES }}
+          path: batches.jsonl.gz
+          retention-days: 30
