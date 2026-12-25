@@ -1,6 +1,6 @@
 name: Count every Lichess game
 
-# Counts the Hugging Face copy of every Lichess month through September 2025, four machines at a time.
+# Counts every Lichess month that is on Hugging Face, four machines at a time.
 # Starts when .github/full-lichess-run changes on the branch below. Nothing is published from here.
 on:
   push:
@@ -24,7 +24,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: npm ci --ignore-scripts && npm run build && pip install --quiet --break-system-packages duckdb
+      - run: npm ci --ignore-scripts && npm run build && pip install --quiet --break-system-packages duckdb==1.5.4
       - name: Compare with Lichess
         shell: bash
         run: |
@@ -39,12 +39,6 @@ jobs:
         run: |
           mkdir short && cd short && bash ../scripts/count-copy.sh 2024-01 0 2 6
           cat summary.json && ls -l && xz -T0 -6 batches.jsonl && ls -l batches.jsonl.xz
-      - name: Other sources, and the hosts downloads use
-        run: |
-          file=$(node scripts/full-lichess-plan.cjs 2025-09 0 1 | head -1)
-          curl -sIL "https://huggingface.co/datasets/Lichess/standard-chess-games/resolve/main/$file" | grep -i '^location' | cut -c1-120
-          curl -s 'https://huggingface.co/api/datasets?search=aix&limit=20' | node -e "let t='';process.stdin.on('data',d=>t+=d).on('end',()=>JSON.parse(t).forEach(d=>console.log('SET',d.id,d.lastModified)))"
-          curl -s 'https://huggingface.co/api/datasets?search=lichess&sort=lastModified&direction=-1&limit=40' | node -e "let t='';process.stdin.on('data',d=>t+=d).on('end',()=>JSON.parse(t).forEach(d=>console.log('SET',d.id,d.lastModified)))"
       - id: plan
         run: |
           node scripts/full-lichess-plan.cjs > matrix.json
@@ -66,7 +60,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: npm ci --ignore-scripts && npm run build && pip install --quiet --break-system-packages duckdb
+      - run: npm ci --ignore-scripts && npm run build && pip install --quiet --break-system-packages duckdb==1.5.4
       - run: mkdir job && cd job && bash ../scripts/count-copy.sh ${{ matrix.month }} ${{ matrix.part }} ${{ matrix.parts }} && xz -T0 -6 batches.jsonl players.tsv
       - uses: actions/upload-artifact@v4
         with:
