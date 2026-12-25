@@ -1,6 +1,7 @@
 name: Aix copy check
 
-# Looks at a second copy of the Lichess games, which has newer months. A few minutes, on the branch below only.
+# The same first 200,000 games of August 2025 from both Hugging Face copies must give the same totals.
+# Runs when this file changes on the branch below.
 on:
   push:
     branches: [claude/project-thread-qy9o4q]
@@ -10,28 +11,33 @@ permissions:
   contents: read
 
 jobs:
-  look:
+  compare:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
-      - name: Find a DuckDB version the extension supports
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts && npm run build && pip install --quiet --break-system-packages duckdb==1.5.4
+      - shell: bash
         run: |
-          for version in 1.5.4 1.5.3 1.5.2 1.5.1 1.5.0 1.4.4 1.4.3; do
-            pip install --quiet --break-system-packages duckdb==$version 2> /dev/null || continue
-            python3 -c "import duckdb; duckdb.execute('install aixchess from community; load aixchess')" 2> /dev/null && echo "DUCKDB $version" && exit
-          done
-          exit 1
-      - shell: python
-        run: |
-          import duckdb, time
-          base = 'https://huggingface.co/datasets/thomasd1/aix-lichess-database/resolve/main/low_compression/aix_lichess_%s_low.parquet'
-          db = duckdb.connect()
-          db.execute('install aixchess from community; load aixchess; install httpfs; load httpfs')
-          for month in ('2013-01', '2025-10', '2026-08'):
-              print('MONTH', month, db.execute('select sum(num_rows) from parquet_file_metadata(?)', [base % month]).fetchall())
-          for column in db.execute('describe select * from read_parquet(?)', [base % '2026-08']).fetchall(): print('COLUMN', column[:2])
-          for name, args, kind in db.execute("select function_name, parameters, return_type from duckdb_functions() where function_name in ('to_pgn', 'to_uci', 'move_details')").fetchall(): print('FUNCTION', name, args, kind)
-          for month in ('2013-01', '2026-08'):
-              start = time.time()
-              row = db.execute("select * replace (left(movedata::varchar, 40) as movedata), to_pgn(movedata) as pgn from read_parquet(?) limit 1", [base % month]).fetchall()
-              print('ROW', month, str(row)[:1800], round(time.time() - start, 1), 's')
+          curl -fsSL "https://huggingface.co/datasets/Lichess/standard-chess-games/resolve/main/$(node scripts/full-lichess-plan.cjs 2025-08 0 1 | head -1)" -o one.parquet
+          { python3 scripts/huggingface-to-pgn.py one.parquet 2> /dev/null || true; } | node scripts/analyze-dataset.cjs --games 200000 --workers 1 --batch 100000 --out copy.jsonl 2>&1 | tail -1 &
+          start=$(date +%s)
+          python3 scripts/aix-to-pgn.py 2025-08 200000 > aix.pgn
+          echo "TIME aix $(( $(date +%s) - start )) s"
+          node scripts/analyze-dataset.cjs --games 200000 --workers 1 --batch 100000 --out aix.jsonl < aix.pgn 2>&1 | tail -1
+          wait
+          { python3 scripts/huggingface-to-pgn.py one.parquet 2> /dev/null || true; } | head -40 | grep -v clk || true
+          echo ----; head -40 aix.pgn
+          node -e "
+            const read = name => require('fs').readFileSync(name + '.jsonl', 'utf8').trim().split('\n').map(line => JSON.parse(line));
+            const [a, b] = [read('copy'), read('aix')];
+            const differ = (x, y, path) => {
+              if (JSON.stringify(x) === JSON.stringify(y)) return;
+              if (x && y && typeof x === 'object' && typeof y === 'object') for (const key of new Set([...Object.keys(x), ...Object.keys(y)])) differ(x[key], y[key], path + '/' + key);
+              else console.log('DIFFER', path, x, y);
+            };
+            differ(a, b, '');
+            console.log('COMPARED', a.length, b.length, JSON.stringify(a) === JSON.stringify(b) ? 'identical' : 'not identical');" | tail -60
