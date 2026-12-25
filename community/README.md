@@ -43,7 +43,7 @@ player is analyzed. Contributions are under this repo's MIT licence.
 ## How it reaches the site
 
 ```text
-your pull request → checks → Benny merges → checks again → `published` branch → chessis.fun rebuilds
+your pull request → checks → Benny merges → checks again → `published` branch → next chessis.fun release
                                                                                 (and checks once more)
 ```
 
