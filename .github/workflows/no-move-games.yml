@@ -15,35 +15,11 @@ jobs:
           curl -fsSL --retry 8 --retry-all-errors -o /tmp/month.parquet https://huggingface.co/datasets/thomasd1/aix-lichess-database/resolve/main/low_compression/aix_lichess_2026-04_low.parquet
           cat > /tmp/count.py <<'P'
           import duckdb
-          print('RESULT 2026-04', duckdb.execute("select count(*), count(*) filter (where movedata is null or octet_length(movedata) = 0) from '/tmp/month.parquet'").fetchone())
+          db = duckdb.connect()
+          db.execute('install aixchess from community; load aixchess')
+          t = "'/tmp/month.parquet'"
+          print('RESULT lengths', db.execute(f"select octet_length(movedata) n, count(*) from {t} where octet_length(movedata) < 8 group by 1 order by 1").fetchall(), flush=True)
+          print('RESULT short', db.execute(f"select octet_length(movedata), to_pgn(movedata), count(*) from {t} where octet_length(movedata) < 6 group by 1, 2 order by 3 desc limit 12").fetchall(), flush=True)
+          print('RESULT 2026-04 no move', db.execute(f"select count(*) from {t} where octet_length(movedata) < 40 and not regexp_matches(to_pgn(movedata), '[a-h][1-8]|O-O')").fetchall())
           P
           /tmp/v/bin/python3 -I /tmp/count.py
-  unreadable:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: npm ci --ignore-scripts && npm run build && python3 -m venv /tmp/v && /tmp/v/bin/pip install -q duckdb==1.5.4
-      - run: |
-          mkdir /tmp/d
-          for f in $(node scripts/full-lichess-plan.cjs 2015-05 0 1); do curl -fsSL --retry 8 --retry-all-errors -o "/tmp/d/${f##*/}" "https://huggingface.co/datasets/Lichess/standard-chess-games/resolve/main/$f"; done
-          cat > /tmp/dump.py <<'P'
-          import duckdb, sys
-          n = int(sys.argv[1])
-          duckdb.execute(f"copy (select Site, movetext from read_parquet('/tmp/d/*.parquet') where hash(Site) % 4 = {n}) to '/dev/stdout' (format json)")
-          P
-          cat > /tmp/find.cjs <<'P'
-          const { Chess } = require(process.cwd() + '/dist/engine/chess');
-          const chess = new Chess();
-          let n = 0, bad = 0, empty = 0;
-          require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
-            const { Site, movetext } = JSON.parse(line);
-            n++;
-            try { if (!chess.historyGeneratorArr(movetext ?? '', { trackRepetition: false }).length) empty++; }
-            catch (error) { bad++; console.log('BAD', Site, error.message.slice(0, 200), '|', movetext.replace(/\{[^}]*\}/g, '').slice(0, 3000)); }
-          }).on('close', () => console.log('RESULT 2015-05', n, 'games', empty, 'empty', bad, 'unreadable'));
-          P
-          for i in 0 1 2 3; do /tmp/v/bin/python3 -I /tmp/dump.py $i | node /tmp/find.cjs & done; wait
