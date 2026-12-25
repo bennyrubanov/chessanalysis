@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - run: pip install -q duckdb==1.5.4
+      - run: python3 -m venv /tmp/v && /tmp/v/bin/pip install -q duckdb==1.5.4
       - run: |
           cat > /tmp/count.py <<'P'
           import duckdb
@@ -28,4 +28,4 @@ jobs:
           print('RESULT aix sample', db.execute("select count(*), count(*) filter (where octet_length(movedata) = 0), count(*) filter (where trim(to_pgn(movedata)) = '') from (select movedata from read_parquet(?) limit 1000000)", [aix]).fetchone(), flush=True)
           print('RESULT 2026-04', db.execute("select count(*), count(*) filter (where movedata is null or octet_length(movedata) = 0) from read_parquet(?)", [aix]).fetchone(), flush=True)
           P
-          python3 -I /tmp/count.py
+          /tmp/v/bin/python3 -I /tmp/count.py
