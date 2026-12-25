@@ -8,7 +8,12 @@ const NEWER = 'https://huggingface.co/api/datasets/thomasd1/aix-lichess-database
 async function list(path = '', api = API) {
   const files = [];
   for (let url = `${api}${path}`; url; ) {
-    const response = await fetch(url);
+    let response = await fetch(url);
+    // Hugging Face refuses requests for a while when many come from one address.
+    for (let wait = 30; response.status === 429 && wait <= 480; wait *= 2) {
+      await new Promise(resolve => setTimeout(resolve, wait * 1000));
+      response = await fetch(url);
+    }
     if (!response.ok) throw new Error(`${response.status} from ${url}`);
     files.push(...await response.json());
     url = response.headers.get('link')?.match(/<([^>]+)>; rel="next"/)?.[1];
@@ -25,7 +30,8 @@ async function main() {
     for (const file of files.filter((_, i) => i % Number(parts) === Number(part))) console.log(file.path);
     return;
   }
-  const jobs = [];
+  const skip = (process.env.SKIP ?? '').split(' ');
+  let jobs = [];
   for (const year of await list()) {
     for (const folder of await list(year.path.slice(4))) {
       const files = await list(folder.path.slice(4));
@@ -38,6 +44,7 @@ async function main() {
     const month = file.path.match(/_(\d{4}-\d{2})_/)?.[1];
     if (month > '2025-09') jobs.push({ month, part: 0, parts: 1 });
   }
+  jobs = jobs.filter(job => !skip.includes(job.month));
   if (jobs.length > 256) throw new Error(`${jobs.length} jobs, and GitHub allows 256`);
   console.log(JSON.stringify({ include: jobs }));
 }

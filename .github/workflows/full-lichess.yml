@@ -1,6 +1,6 @@
 name: Count every Lichess game
 
-# Counts every Lichess month that is on Hugging Face, four machines at a time.
+# Counts every Lichess month that is on Hugging Face, five machines at a time.
 # Starts when .github/full-lichess-run changes on the branch below. Nothing is published from here.
 on:
   push:
@@ -40,6 +40,9 @@ jobs:
           mkdir short && cd short && bash ../scripts/count-copy.sh 2024-01 0 2 6
           cat summary.json && ls -l && xz -T0 -6 batches.jsonl && ls -l batches.jsonl.xz
       - id: plan
+        env:
+          # August 2025 is already counted, and a Claude cloud session counts the five newest months.
+          SKIP: 2025-08 2026-04 2026-05 2026-06 2026-07 2026-08
         run: |
           node scripts/full-lichess-plan.cjs > matrix.json
           node -e "console.log('JOBS', JSON.parse(require('fs').readFileSync('matrix.json')).include.length)"
@@ -53,7 +56,7 @@ jobs:
     timeout-minutes: 350
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 5
       matrix: ${{ fromJSON(needs.check.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
