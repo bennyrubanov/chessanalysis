@@ -26,7 +26,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run community
 
-  # Has write access and the site's rebuild address, so it runs no code from the repository.
+  # Has write access, so it runs no code from the repository.
   publish:
     needs: check
     runs-on: ubuntu-latest
@@ -67,12 +67,5 @@ jobs:
           if git fetch -q origin published 2>/dev/null; then parent=(-p "$(git rev-parse FETCH_HEAD)"); fi
           commit=$(git commit-tree "$tree" "${parent[@]}" -m "Publish community analyses" -m "Source: $GITHUB_SHA")
           git push origin "$commit:refs/heads/published"
-      - name: Rebuild chessis.fun
-        env:
-          HOOK: ${{ secrets.SITE_REBUILD_URL }}
-        run: |
-          if [ -z "$HOOK" ]; then
-            echo "::warning::SITE_REBUILD_URL is not set. The analyses will appear the next time the site is released."
-            exit 0
-          fi
-          curl --fail --silent --show-error --output /dev/null --request POST "$HOOK"
+      - name: How it goes live
+        run: echo "::notice::Published. The analyses go live with the next chessis.fun release (docs/COMMUNITY.md in that repo)."
