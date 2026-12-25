@@ -2,6 +2,7 @@
 // Runs the shared engine over a Lichess database file read from standard input:
 //   curl -s <file>.pgn.zst | zstd -dc | node scripts/analyze-dataset.cjs --games 14000000 --out batches.jsonl
 // Each output line is one batch's results from engine/analyze.ts. chessis.fun adds batches together.
+// Player names are most of a batch, so they are counted here. The last line lists the most active ones instead.
 // Run `npm run build` first.
 const { createWriteStream } = require('node:fs');
 const { availableParallelism } = require('node:os');
@@ -75,6 +76,7 @@ async function main() {
   const running = new Set();
   let read = 0;
   let analyzed = 0;
+  const players = new Map();
 
   for await (const { games, pgn } of batches(process.stdin, size, limit)) {
     while (!free.length) await Promise.race(running);
@@ -84,6 +86,8 @@ async function main() {
       free.push(worker);
       running.delete(job);
       analyzed += result?.['Number of games analyzed'] ?? 0;
+      for (const [name, games] of result?.playerCounts ?? []) players.set(name, (players.get(name) ?? 0) + games);
+      if (result) delete result.playerCounts;
       if (result && !out.write(JSON.stringify(result) + '\n')) await once(out, 'drain');
       console.error(`${analyzed} games analyzed`);
     });
@@ -93,7 +97,8 @@ async function main() {
   }
   await Promise.all(running);
   await Promise.all(workers.map(worker => worker.terminate()));
-  out.end();
+  const most = [...players].sort((a, b) => b[1] - a[1]).slice(0, 20);
+  out.end(JSON.stringify({ players: players.size, most }) + '\n');
   await once(out, 'finish');
   console.error(`Done: ${read} games read, ${analyzed} analyzed, ${read - analyzed} left out`);
   const short = Number.isFinite(limit) && read < limit;

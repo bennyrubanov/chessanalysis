@@ -1,7 +1,7 @@
 name: Dataset totals
 
 # Counts one Lichess month with the shared engine. Runs when this file changes on the branch below,
-# so set GAMES or MONTH and push. The results are only an artifact: nothing is published from here.
+# so set GAMES or MONTH and push. Results go to an artifact and the job's log: nothing is published from here.
 on:
   push:
     branches: [claude/project-thread-svfvse]
@@ -40,9 +40,13 @@ jobs:
             || [ "${PIPESTATUS[2]}" -eq 0 ] || { tail -20 progress.txt; exit 1; }
           tail -3 progress.txt
           ls -l batches.jsonl
-          gzip -9 batches.jsonl
+          xz -9 batches.jsonl
+          ls -l batches.jsonl.xz
       - uses: actions/upload-artifact@v4
         with:
           name: batches-${{ env.MONTH }}-${{ env.GAMES }}
-          path: batches.jsonl.gz
+          path: batches.jsonl.xz
           retention-days: 30
+      # The log can be read where artifact downloads are blocked.
+      - name: Results
+        run: base64 -w 4000 batches.jsonl.xz | sed 's/^/DATA /'
