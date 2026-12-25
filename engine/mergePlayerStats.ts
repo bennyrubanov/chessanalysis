@@ -1,4 +1,5 @@
 import type { Side } from './metrics/metric';
+import { mergeCheckmates } from './metrics/checkmates';
 import { mergeOutcomes } from './metrics/outcomes';
 import { PLAYER_STATS_VERSION } from './playerStats';
 
@@ -18,7 +19,7 @@ export function mergePlayerStats(
   addPieces: (total: { data: Record<string, any> }, part: { data: Record<string, any> }) => void,
 ) {
   if (!parts.length || !parts.every(part => part?.version === PLAYER_STATS_VERSION)) return undefined;
-  const { openings: _openings, outcomes: _outcomes, ...rest } = parts[0];
+  const { openings: _openings, outcomes: _outcomes, checkmates: _checkmates, ...rest } = parts[0];
   const you = empty(rest);
   // Opening names come from game text, so they never become object keys here.
   const openings = new Map<string, Record<Side, number[]>>();
@@ -47,6 +48,8 @@ export function mergePlayerStats(
   you.openings = JSON.stringify([...openings].map(([name, { white, black }]) => [name, ...white, ...black]));
   const outcomes = mergeOutcomes(parts.map(part => part.outcomes));
   if (outcomes) you.outcomes = outcomes;
+  const checkmates = mergeCheckmates(parts.map(part => part.checkmates));
+  if (checkmates) you.checkmates = checkmates;
   delete you.averagesMap; // The same numbers as averageNumMovesPerGameByPiece.
   for (const key of TIED) you[key] = you[key].slice(0, MAX_TIES);
   you.gameMaxCollectiveDistance.linkArray = you.gameMaxCollectiveDistance.linkArray.slice(0, MAX_TIES);

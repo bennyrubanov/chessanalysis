@@ -1,5 +1,6 @@
 import type { GameHistory, Metric, Side } from './metrics/metric';
 import { CaptureLocationMetric, KDRatioMetric, KillStreakMetric, MateAndAssistMetric } from './metrics/captures';
+import { CheckmateMetric } from './metrics/checkmates';
 import { MoveDistanceMetric } from './metrics/distances';
 import { MiscMoveFactMetric, PieceLevelMoveInfoMetric } from './metrics/moves';
 import { OutcomeMetric } from './metrics/outcomes';
@@ -17,7 +18,7 @@ export function startPlayerStats() {
   const metrics: Metric[] = [
     new CaptureLocationMetric(), new KDRatioMetric(), new KillStreakMetric(), new MateAndAssistMetric(),
     new PromotionMetric(1), new MoveDistanceMetric(), new PieceLevelMoveInfoMetric(), new MiscMoveFactMetric(),
-    new OutcomeMetric(),
+    new OutcomeMetric(), new CheckmateMetric(),
   ];
   const record = new PlayerRecordMetric();
   return {

@@ -2,6 +2,7 @@ import analyze, { InvalidGameError } from '../engine/analyze';
 import { Chess } from '../engine/chess';
 import { positionKey } from '../engine/findOpening';
 import { KDRatioMetric } from '../engine/metrics/captures';
+import { CheckmateMetric, mergeCheckmates, noCheckmates } from '../engine/metrics/checkmates';
 import { mergeOutcomes } from '../engine/metrics/outcomes';
 import openings from '../engine/openings/openings.json';
 import { analyzeFile } from '../src/analyzeFile';
@@ -61,6 +62,25 @@ describe('shared statistics', () => {
     const parts = await Promise.all([run(win), run(loss, draw)]);
     expect(mergeOutcomes(parts.map(part => part.you.outcomes))).toEqual(outcomes);
     expect(mergeOutcomes([outcomes, undefined])).toBeUndefined();
+  });
+
+  it('counts mates by the player, their color and the piece, and adds batches up', async () => {
+    const gave = game('f3 e5 g4 Qh4#', '0-1', ['[PlayerSide "black"]']);
+    const suffered = game('e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nd7 Qe2 Ngf6 Nd6#', '1-0', ['[PlayerSide "black"]']);
+    const expected = noCheckmates();
+    expected.gave.black.q = 1;
+    expected.suffered.black.n = 1;
+    expect((await run(gave, suffered)).you.checkmates).toEqual(expected);
+
+    const parts = await Promise.all([run(gave), run(suffered)]);
+    expect(mergeCheckmates(parts.map(part => part.you.checkmates))).toEqual(expected);
+    expect(mergeCheckmates([expected, undefined])).toBeUndefined();
+  });
+
+  it('counts a mate by a promoting pawn for the piece it became', () => {
+    const metric = new CheckmateMetric();
+    metric.processGame([{ move: { originalString: 'b8=Q#', color: 'w', piece: 'p', promotion: 'q' } }] as any, [], 'black');
+    expect(metric.aggregate().checkmates.suffered.black).toMatchObject({ q: 1, p: 0 });
   });
 
   it('ties pieces on the value of what they took, not on how often', () => {
