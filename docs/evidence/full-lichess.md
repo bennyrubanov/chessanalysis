@@ -102,3 +102,21 @@ Not shown: How much of the Claude plan it used
 | Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-25 19:35 | proven | The cloud thread's summary files | August 2025: 92,695,519 games. April 2026: 89,962,564 games in 6,519 s | summary.json from scripts/count-copy.sh for each month |  |
+
+## full-lichess/12: Six finished months barely move the site's averages
+
+Fresh for: always
+Not shown: Months before August 2025, which may differ more
+
+| Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-26 06:20 | proven | chessis.fun scripts/global-averages.cjs over August 2025 and April to August 2026 | 539,676,543 games: average rating 1,647.52 against 1,651.80 on the site, no castling 9.55% against 9.35%, checkmates 24.7% against 25.4% | The seven batches files from scripts/count-copy.sh, and lib/globalAverages.json (13,975,236 games) |  |
+
+## full-lichess/13: Reading Lichess's own site in ordered pieces gives the same totals as the copy
+
+Fresh for: always
+Not shown: A whole recent month
+
+| Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-26 06:25 | proven | Actions run 51908201513 | January 2013, 121,332 games: identical batches and player counts, and the file's published checksum matched | https://github.com/bennyrubanov/chessanalysis/actions/runs/51908201513 |  |
