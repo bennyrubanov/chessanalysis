@@ -1,12 +1,19 @@
 #!/usr/bin/env bash
 # Counts one job's games from Hugging Face: count-copy.sh 2024-01 <part> <parts> [files]
 # Months after September 2025 come from the Aix copy, one whole file: count-copy.sh 2025-10 0 1
+# Months after August 2026 come from Lichess's own site, which is far slower: count-copy.sh 2026-09 0 1
+# SOURCE=lichess, aix or official picks the source instead.
 # Leaves batches.jsonl, players.tsv and summary.json in the current folder. Fails if any game went missing.
 set -euo pipefail
 month=$1 part=$2 parts=$3 limit=${4:-100000}
 here=$(cd "$(dirname "$0")" && pwd)
+source=${SOURCE:-official}
+if [ -z "${SOURCE:-}" ]; then
+  [[ $month > 2025-09 ]] && source=aix
+  [[ $month > 2026-08 ]] && source=lichess
+fi
 echo 0 > expected
-if [[ $month > 2025-09 ]]; then
+if [ "$source" != official ]; then
   [ "$part/$parts" = 0/1 ]
 else
   node "$here/full-lichess-plan.cjs" "$month" "$part" "$parts" > all.txt
@@ -22,8 +29,45 @@ total = int(open('expected').read()) + int(rows)
 open('expected', 'w').write(str(total))" "$@"
 }
 
+# Four pieces at a time, in order, so the disk never holds a whole month. The checksum covers all of them.
+from_lichess() {
+  local site=https://database.lichess.org/standard name=lichess_db_standard_rated_$month.pgn.zst
+  local size piece=$((${PIECE_MB:-128} * 1024 * 1024)) i ahead hash
+  local -a pids
+  # Files are read first, because grep would close the download early.
+  curl -fsS --retry 8 --retry-all-errors -o counts.txt "$site/counts.txt"
+  curl -fsS --retry 8 --retry-all-errors -o sums.txt "$site/sha256sums.txt"
+  awk -v name="$name" '$1 == name { print $2 }' counts.txt > expected
+  [ -s expected ]
+  size=$(curl -fsSI --retry 8 --retry-all-errors "$site/$name" | tr -d '\r' | awk 'tolower($1) == "content-length:" { print $2 }')
+  fetch() {
+    [ $(($1 * piece)) -lt "$size" ] || return 0
+    curl -fsS --retry 20 --retry-all-errors --speed-limit 20000 --speed-time 60 \
+      -r "$(($1 * piece))-$((($1 + 1) * piece - 1))" -o "piece.$1" "$site/$name"
+  }
+  mkfifo hash.pipe
+  sha256sum < hash.pipe > sum.txt &
+  hash=$!
+  {
+    for ahead in 0 1 2 3; do fetch $ahead & pids[ahead]=$!; done
+    for ((i = 0; i * piece < size; i++)); do
+      wait "${pids[i]}"
+      cat "piece.$i"
+      rm -f "piece.$i"
+      ahead=$((i + 4))
+      fetch $ahead & pids[ahead]=$!
+    done
+  } | tee hash.pipe | zstd -dc
+  wait "$hash"
+  grep -q "^$(cut -d' ' -f1 sum.txt) .*$name" sums.txt
+}
+
 produce() {
-  if [[ $month > 2025-09 ]]; then
+  if [ "$source" = lichess ]; then
+    from_lichess
+    return
+  fi
+  if [ "$source" = aix ]; then
     curl -fsSL --retry 8 --retry-all-errors -o month.parquet "https://huggingface.co/datasets/thomasd1/aix-lichess-database/resolve/main/low_compression/aix_lichess_${month}_low.parquet"
     count_rows month.parquet
     python3 "$here/aix-to-pgn.py" month.parquet

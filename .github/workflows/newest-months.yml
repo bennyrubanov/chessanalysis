@@ -1,0 +1,63 @@
+name: Count the newest Lichess months
+
+# Counts the months only Lichess's own site has, one machine at a time.
+# Starts when .github/newest-months-run changes on the branch below: the short test, then the months listed in that file.
+on:
+  push:
+    branches: [claude/project-thread-qy9o4q]
+    paths: [.github/newest-months-run]
+
+permissions:
+  contents: read
+
+concurrency: newest-months
+
+jobs:
+  check:
+    # January 2013 from Lichess's own site, in small pieces, must give the same totals as the Hugging Face copy.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      months: ${{ steps.months.outputs.months }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts && npm run build && pip install --quiet --break-system-packages duckdb==1.5.4
+      - shell: bash
+        run: |
+          mkdir site copy
+          (cd site && SOURCE=lichess PIECE_MB=2 bash ../scripts/count-copy.sh 2013-01 0 1)
+          (cd copy && bash ../scripts/count-copy.sh 2013-01 0 1)
+          cmp <(grep -v '^{"players"' site/batches.jsonl | sort) <(grep -v '^{"players"' copy/batches.jsonl | sort)
+          cmp <(sort site/players.tsv) <(sort copy/players.tsv)
+          echo "SAME TOTALS"
+      - id: months
+        run: echo "months=$(grep -E '^20[0-9]{2}-[0-9]{2}$' .github/newest-months-run | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
+
+  count:
+    needs: check
+    if: needs.check.outputs.months != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        month: ${{ fromJSON(needs.check.outputs.months) }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts && npm run build
+      - run: mkdir job && cd job && bash ../scripts/count-copy.sh ${{ matrix.month }} 0 1 && xz -T0 -6 batches.jsonl players.tsv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: counted-${{ matrix.month }}-0
+          retention-days: 90
+          path: |
+            job/batches.jsonl.xz
+            job/players.tsv.xz
+            job/summary.json
