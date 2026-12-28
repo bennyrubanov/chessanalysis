@@ -1,0 +1,41 @@
+name: Add up the counted Lichess months
+
+# Adds each counted month into one small batch and prints them all in the log, compressed.
+# Starts when .github/merge-months-run changes on the branch below. That file lists the runs that did the counting.
+on:
+  push:
+    branches: [claude/project-thread-qy9o4q]
+    paths: [.github/merge-months-run]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Download the counts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for run in $(grep -E '^[0-9]+$' .github/merge-months-run); do gh run download "$run" --pattern 'counted-*' --dir counted; done
+          ls counted | wc -l
+      - name: Add them up
+        run: |
+          mkdir out
+          curl -fsS --retry 5 -o out/counts.txt https://database.lichess.org/standard/counts.txt
+          cat counted/*/summary.json > out/summaries.jsonl
+          ls counted | sed -E 's/^counted-(.{7})-.*/\1/' | sort -u |
+            xargs -P 4 -I M sh -c 'node scripts/merge-batches.cjs counted/counted-M-*/batches.jsonl.xz > out/M.json'
+          ls out | wc -l
+      - name: Print them
+        run: |
+          tar -C out -cf - . | xz -9e > out.tar.xz
+          echo "CHECKSUM $(sha256sum < out.tar.xz | cut -d' ' -f1) $(stat -c %s out.tar.xz) bytes"
+          base64 -w 8000 out.tar.xz | sed 's/^/DATA /'
