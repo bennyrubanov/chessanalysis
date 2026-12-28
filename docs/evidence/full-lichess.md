@@ -120,3 +120,20 @@ Not shown: A whole recent month
 | Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-26 06:25 | proven | Actions run 51908201513 | January 2013, 121,332 games: identical batches and player counts, and the file's published checksum matched | https://github.com/bennyrubanov/chessanalysis/actions/runs/51908201513 |  |
+
+## full-lichess/14: 162 of 167 months match Lichess's own counts exactly
+
+Fresh for: always
+
+| Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-28 04:10 | proven | scripts/check-full-count.py over Actions run 52220544156 and the six cloud months | 8,016,382,351 of 8,410,854,903 games read, 7,995,214,094 of them with moves. Left: September to November 2026, and the two months below | https://github.com/bennyrubanov/chessanalysis/actions/runs/52220544156 |  |
+
+## full-lichess/15: The Hugging Face copies of March 2018 and October 2024 number their moves wrongly
+
+Fresh for: 30 days
+Not shown: Why October 2024 also has 164,340 more games than Lichess lists
+
+| Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-28 04:12 | proven | Actions run 52221969395 | Games start "0... e4 1. e6", so the engine found no first move and left every game out. September 2024 is normal. Both months are counted again from Lichess's own site | https://github.com/bennyrubanov/chessanalysis/actions/runs/52221969395 |  |
