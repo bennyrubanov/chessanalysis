@@ -1,6 +1,8 @@
 # Counting every Lichess game
 
-Measured on December 25, 2026. The full run has not started. Reads are in [the evidence tracker](evidence/full-lichess.md).
+**Done on December 28, 2026:** all 167 months from January 2013 to November 2026 are counted, and every one matches Lichess's own count. 8,410,854,903 games were read, and 8,388,460,622 of them have moves. Five GitHub runners took 58 hours for the first 7.6 billion, at no cost. Reads are in [the evidence tracker](evidence/full-lichess.md).
+
+The rest of this page was measured on December 25, before the run.
 
 - **Size:** 8,410,854,903 standard rated games through November 2026 ([Lichess's counts](https://database.lichess.org/standard/counts.txt)). About 95 million more arrive each month.
 - **The limit was the download.** database.lichess.org gave a GitHub runner about 1.2 MB a second, and about 1 MB a second each to four downloads at once. One month is about 31 GB, so about 7 hours on one download.
@@ -23,5 +25,12 @@ Counting speed on the same 123,240 games: Apple M2 Max 25,400 a second, a Claude
 
 `bash scripts/count-copy.sh 2024-01 0 1` counts one month and fails if any game goes missing.
 `.github/workflows/full-lichess.yml` runs every month, once a commit says to.
+
+To add a new month from Lichess's own site, list it in `.github/newest-months-run` (`newest-months.yml` counts it in 2 to 6 hours). Then put that run's number in `.github/merge-months-run`, and `merge-months.yml` adds its batches into one small file and prints it in the log. Both start from pushes to the branch named in them. `scripts/check-full-count.py` compares every month with Lichess's list.
+
+Two traps, both now fail the count instead of passing quietly:
+
+- The Hugging Face copies of March 2018 and October 2024 number their moves wrongly, so the engine reads no moves. Count those from Lichess: `SOURCE=lichess bash scripts/count-copy.sh 2018-03 0 1`.
+- A failed download could end as zero games read of zero expected.
 
 Keep each file's result, so an interrupted run repeats only that file. `scripts/speed-test.sh` measures any other machine.

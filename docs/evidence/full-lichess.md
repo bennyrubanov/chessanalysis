@@ -137,3 +137,20 @@ Not shown: Why October 2024 also has 164,340 more games than Lichess lists
 | Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-28 04:12 | proven | Actions run 52221969395 | Games start "0... e4 1. e6", so the engine found no first move and left every game out. September 2024 is normal. Both months are counted again from Lichess's own site | https://github.com/bennyrubanov/chessanalysis/actions/runs/52221969395 |  |
+
+## full-lichess/16: All 8,410,854,903 games are counted, and all 167 months match Lichess's own counts
+
+Fresh for: always
+
+| Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-28 20:56 | proven | scripts/check-full-count.py over Actions runs 51824024976, 52217409439 and 52312329432 and the six cloud months | 167 of 167 months match; 8,388,460,622 games have moves | https://github.com/bennyrubanov/chessanalysis/actions/runs/52312329432 |  |
+
+## full-lichess/17: Over all of Lichess the average rating is 1,641.36 and 10.13% of games have no castling
+
+Fresh for: always
+Not shown: How the averages changed from year to year
+
+| Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-28 20:56 | proven | chessis.fun scripts/global-averages.cjs over the 167 monthly files | On the site before: 1,651.80 and 9.35%, from 13,975,236 January 2024 games. 15,638 games end in mate but carry another termination tag, so checkmates and mated kings differ by that many | One file a month, added with scripts/merge-batches.cjs |  |
