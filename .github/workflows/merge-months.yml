@@ -32,7 +32,7 @@ jobs:
           curl -fsS --retry 5 -o out/counts.txt https://database.lichess.org/standard/counts.txt
           cat counted/*/summary.json > out/summaries.jsonl
           ls counted | sed -E 's/^counted-(.{7})-.*/\1/' | sort -u |
-            xargs -P 4 -I M sh -c 'node scripts/merge-batches.cjs counted/counted-M-*/batches.jsonl.xz > out/M.json'
+            xargs -P 4 -I M sh -c 'node scripts/merge-batches.cjs counted/counted-M-*/batches.jsonl.xz > out/M.json || { echo "FAILED M"; ls -l counted/counted-M-*; cat counted/counted-M-*/summary.json; xz -dc counted/counted-M-*/batches.jsonl.xz | cut -c1-300 | head -3; rm out/M.json; }'
           ls out | wc -l
       - name: Print them
         run: |
