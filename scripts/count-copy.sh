@@ -95,6 +95,7 @@ trap 'kill $ticker 2> /dev/null || true' EXIT
 produce | node "$here/analyze-dataset.cjs" --out batches.jsonl --players players.tsv 2> progress.txt || { tail -20 progress.txt; exit 1; }
 read -r _ read_games _ _ analyzed _ <<< "$(tail -1 progress.txt)"
 echo "SUMMARY $month part $part of $parts: $read_games games read, $analyzed analyzed, $(cat expected) expected, $(( $(date +%s) - start )) s"
+[ "$read_games" -gt 0 ]
 [ "$read_games" = "$(cat expected)" ]
 # About 1% of games have no moves. The Hugging Face copies of March 2018 and October 2024 gave none with moves at all.
 [ $((analyzed * 100)) -ge $((read_games * 95)) ]
