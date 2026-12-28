@@ -14,6 +14,8 @@ counts, folder, *players = sys.argv[1:]
 folder = pathlib.Path(folder)
 listed = {}
 for line in open(counts):
+    if not line.strip():
+        continue
     name, games = line.split()
     listed[re.search(r'\d{4}-\d{2}', name)[0]] = int(games)
 
@@ -27,9 +29,10 @@ for month, games in sorted(listed.items()):
     found = parts.get(month, [])
     whole = found and sorted(part['part'] for part in found) == list(range(found[0]['parts']))
     read = sum(part['read'] for part in found)
-    if not whole or read != games:
+    analyzed = sum(part['analyzed'] for part in found)
+    if not whole or read != games or analyzed < 0.95 * read:
         wrong.append(month)
-        print(f"{month}: Lichess lists {games:,}, counted {read:,} in {len(found)} of {found[0]['parts'] if found else '?'} parts")
+        print(f"{month}: Lichess lists {games:,}, read {read:,} and analyzed {analyzed:,} in {len(found)} of {found[0]['parts'] if found else '?'} parts")
 right = [month for month in listed if month not in wrong]
 print(f'{len(right)} of {len(listed)} months match Lichess, {sum(listed[month] for month in right):,} of {sum(listed.values()):,} games')
 print(f"{sum(part['analyzed'] for month in right for part in parts[month]):,} of those have moves that could be counted")
