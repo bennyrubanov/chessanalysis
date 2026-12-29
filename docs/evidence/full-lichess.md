@@ -208,4 +208,4 @@ Not shown: All 8.4 billion games read both ways
 
 | Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
 | --- | --- | --- | --- | --- | --- |
-| 2026-12-29 23:12 | proven | `scripts/check-move-reading.cjs` on real games from June 2014, May 2019 and June 2025 | 861,962 games and 57,453,765 moves, none read differently | https://github.com/bennyrubanov/chessanalysis/actions/runs/52632659430 |  |
+| 2026-12-29 23:12 | proven | `scripts/check-move-reading.cjs` on real games from June 2014, May 2019 and June 2025 | 861,962 games and 57,453,755 moves, none read differently | https://github.com/bennyrubanov/chessanalysis/actions/runs/52632659430 |  |
