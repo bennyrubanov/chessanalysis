@@ -191,3 +191,21 @@ Not shown: That a mistake shared by both versions of the code is absent
 | Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-29 22:50 | proven | Saved January 20, 2024 output against 2013-11 in the 2026 count | 486,740 and 486,752 games, the same average rating (1612.99) and gap (150.42), and no piece's captures or deaths differ by more than 21 | docs/EARLIER-RUNS.md |  |
+
+## full-lichess/22: The tidied engine is about 1.7 times faster and gives the same totals
+
+Fresh for: always
+Not shown: How long a full count takes with it
+
+| Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-29 23:12 | proven | Old and new engine on one Hugging Face file each from June 2014, May 2019 and June 2025, on the same GitHub machine | 54.7, 32.5 and 171.1 seconds before, 31.5, 18.7 and 102.9 after. Every batch and every player's game count is identical. In June 2025 only the order of the top-20 player list differed, which depended on which batch finished first and now breaks ties by name | https://github.com/bennyrubanov/chessanalysis/actions/runs/52632659430 |  |
+
+## full-lichess/23: The quick way of reading moves agrees with the full list of legal moves
+
+Fresh for: always
+Not shown: All 8.4 billion games read both ways
+
+| Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-29 23:12 | proven | `scripts/check-move-reading.cjs` on real games from June 2014, May 2019 and June 2025 | 861,962 games and 57,453,755 moves, none read differently | https://github.com/bennyrubanov/chessanalysis/actions/runs/52632659430 |  |
