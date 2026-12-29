@@ -21,6 +21,18 @@ October 2025 through August 2026 are in [another copy](https://huggingface.co/da
 
 Counting speed on the same 123,240 games: Apple M2 Max 25,400 a second, a Claude cloud session 15,400, Codex cloud 12,200, Antigravity cloud 7,100. Codex needs a click to start each run, and Antigravity's cloud runs only start by hand.
 
+## Making it faster
+
+Looked at on December 29, 2026. Every option has to give identical totals before it is used.
+
+| Option | Gain | Decision |
+| --- | --- | --- |
+| Tidy the engine: read moves without a pattern match, look openings up by number | Measured 1.7 times on GitHub's machines | **Done.** The next full count should take about a day and a half on five machines instead of 2.5 days (estimate) |
+| Ten GitHub machines instead of five | About twice (estimate) | Not needed now. Change `max-parallel` in `full-lichess.yml`. The limit is 20 |
+| Rewrite the replay in Rust | Several times (guess, not measured) | Not now. The site runs this engine in the browser, so there would be two engines to keep the same, and adding a stat would be harder. Worth another look if the full count ever runs weekly |
+
+`npm run build`, then `zstd -dc <file>.pgn.zst | node scripts/check-move-reading.cjs 100000` reads real games the quick way and with the full list of legal moves, and fails on any difference.
+
 ## Run it
 
 `bash scripts/count-copy.sh 2024-01 0 1` counts one month and fails if any game goes missing.
