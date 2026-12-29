@@ -31,6 +31,6 @@ Some of these were probably arranged between the players.
 - Most queens in one game: 18, in 23 games. [The first](https://lichess.org/QIEISyXD).
 - One piece captured all 15 others and gave mate in 2,332 games. [The first](https://lichess.org/icop63py).
 - Furthest one piece moved: a rook, [1,654 squares](https://lichess.org/zlPR0Jzw).
-- Biggest rating gap in the data: [3,390](https://lichess.org/EqVjHIdJ). We could not confirm it on Lichess.
+- Biggest rating gap: 3,390, in [two](https://lichess.org/EqVjHIdJ) [games](https://lichess.org/xflCRMAV) on December 24, 2025. A player rated 570 met one rated 3,960, a rating Lichess marks as provisional.
 
 These rest on the engine's tests. The match with Lichess's counts proves no game is missing, not that each statistic is right.

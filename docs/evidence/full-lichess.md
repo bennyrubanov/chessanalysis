@@ -209,3 +209,12 @@ Not shown: All 8.4 billion games read both ways
 | Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-29 23:12 | proven | `scripts/check-move-reading.cjs` on real games from June 2014, May 2019 and June 2025 | 861,962 games and 57,453,755 moves, none read differently | https://github.com/bennyrubanov/chessanalysis/actions/runs/52632659430 |  |
+
+## full-lichess/24: The biggest rating gap, 3,390, is what Lichess itself records
+
+Fresh for: always
+Not shown: How the higher player came to have that rating
+
+| Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-29 23:50 | proven | Lichess's public game export, read in another session and passed on | Both games are rated 1-minute games from December 24, 2025, 570 against 3960, with the 3960 marked provisional | https://lichess.org/EqVjHIdJ https://lichess.org/xflCRMAV |  |
