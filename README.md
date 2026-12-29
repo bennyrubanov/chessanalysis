@@ -4,9 +4,11 @@ Welcome! We (@EllAchE and @bennyrubanov) are chess amateurs who also have intere
 
 **Have an idea for a statistic?** Add it as one small file and, once merged, it shows up on [chessis.fun](https://www.chessis.fun). [Here's how](community/README.md).
 
-## Preliminary Results
+## Results
 
-The project is under development, with the goal to one day look at the entirety of the Lichess games database. However, we have already analyzed a subset of the data. Here's a deep dive into those: [Analyzing 5 billion chess games](https://bennyr.notion.site/Analyzing-5-billion-chess-games-Logan-s-Blog-2b03c77f93de81e7b2bfc37b6e6c88d1?source=copy_link)
+In December 2026 we finished counting the entire Lichess database of standard rated games: 8,410,854,903 games, January 2013 to November 2026. Here's [what it shows](docs/FINDINGS.md), [how it was counted](docs/FULL-LICHESS.md) and [how it compares with our 2023 and 2024 runs](docs/EARLIER-RUNS.md).
+
+Earlier, we analyzed a subset. Here's a deep dive into that: [Analyzing 5 billion chess games](https://bennyr.notion.site/Analyzing-5-billion-chess-games-Logan-s-Blog-2b03c77f93de81e7b2bfc37b6e6c88d1?source=copy_link)
 
 Here is an example analysis result on a collection of 450k games from November 2013! [Results](https://bennyr.notion.site/450k-games-analysis-external-facing-8aeb101453c64cfeaef1130ae10e68e3?pvs=4)
 
