@@ -84,3 +84,73 @@ Settled by: More runs
 | Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-25 01:59 | likely | Actions runs 51702217654 and 51703479936 | 1,394,617 games in 110 s and 1,410,852 in 201 s | https://github.com/bennyrubanov/chessanalysis/actions/runs/51703479936 |  |
+
+## full-lichess/10: The games left out of the statistics have no moves, apart from rare illegal ones
+
+Fresh for: always
+Not shown: Every month; three were checked
+
+| Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-25 20:16 | proven | Actions runs 51837638770, 51839742999 and 51841147679 | Games without a move equal the games left out in January 2015 (13,720) and April 2026 (378,487). May 2015 has 19,639, plus one game that castles after its rook moved, which python-chess also rejects | https://github.com/bennyrubanov/chessanalysis/actions/runs/51841147679 |  |
+
+## full-lichess/11: Claude cloud counted two full months that match Lichess's counts exactly
+
+Fresh for: always
+Not shown: How much of the Claude plan it used
+
+| Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-25 19:35 | proven | The cloud thread's summary files | August 2025: 92,695,519 games. April 2026: 89,962,564 games in 6,519 s | summary.json from scripts/count-copy.sh for each month |  |
+
+## full-lichess/12: Six finished months barely move the site's averages
+
+Fresh for: always
+Not shown: Months before August 2025, which may differ more
+
+| Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-26 06:20 | proven | chessis.fun scripts/global-averages.cjs over August 2025 and April to August 2026 | 539,676,543 games: average rating 1,647.52 against 1,651.80 on the site, no castling 9.55% against 9.35%, checkmates 24.7% against 25.4% | The seven batches files from scripts/count-copy.sh, and lib/globalAverages.json (13,975,236 games) |  |
+
+## full-lichess/13: Reading Lichess's own site in ordered pieces gives the same totals as the copy
+
+Fresh for: always
+Not shown: A whole recent month
+
+| Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-26 06:25 | proven | Actions run 51908201513 | January 2013, 121,332 games: identical batches and player counts, and the file's published checksum matched | https://github.com/bennyrubanov/chessanalysis/actions/runs/51908201513 |  |
+
+## full-lichess/14: 162 of 167 months match Lichess's own counts exactly
+
+Fresh for: always
+
+| Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-28 04:10 | proven | scripts/check-full-count.py over Actions run 52220544156 and the six cloud months | 8,016,382,351 of 8,410,854,903 games read, 7,995,214,094 of them with moves. Left: September to November 2026, and the two months below | https://github.com/bennyrubanov/chessanalysis/actions/runs/52220544156 |  |
+
+## full-lichess/15: The Hugging Face copies of March 2018 and October 2024 number their moves wrongly
+
+Fresh for: 30 days
+Not shown: Why October 2024 also has 164,340 more games than Lichess lists
+
+| Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-28 04:12 | proven | Actions run 52221969395 | Games start "0... e4 1. e6", so the engine found no first move and left every game out. September 2024 is normal. Both months are counted again from Lichess's own site | https://github.com/bennyrubanov/chessanalysis/actions/runs/52221969395 |  |
+
+## full-lichess/16: All 8,410,854,903 games are counted, and all 167 months match Lichess's own counts
+
+Fresh for: always
+
+| Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-28 20:56 | proven | scripts/check-full-count.py over Actions runs 51824024976, 52217409439 and 52312329432 and the six cloud months | 167 of 167 months match; 8,388,460,622 games have moves | https://github.com/bennyrubanov/chessanalysis/actions/runs/52312329432 |  |
+
+## full-lichess/17: Over all of Lichess the average rating is 1,641.36 and 10.13% of games have no castling
+
+Fresh for: always
+Not shown: How the averages changed from year to year
+
+| Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-28 20:56 | proven | chessis.fun scripts/global-averages.cjs over the 167 monthly files | On the site before: 1,651.80 and 9.35%, from 13,975,236 January 2024 games. 15,638 games end in mate but carry another termination tag, so checkmates and mated kings differ by that many | One file a month, added with scripts/merge-batches.cjs |  |
