@@ -167,6 +167,7 @@ Not shown: Why any of the changes over time happened
 ## full-lichess/19: The engine is roughly 90 times faster than the 2024 run on the same kind of laptop
 
 Fresh for: always
+Settled by: Running the January 2024 code and the current engine on the same games on one machine
 Not shown: A full run of the old code on the same games today. The 2024 figure covers a whole run, the 2026 one a short counting test
 
 | Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
