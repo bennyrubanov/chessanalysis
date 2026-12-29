@@ -1,11 +1,14 @@
 name: Count the newest Lichess months
 
 # Counts the months only Lichess's own site has, one machine at a time.
-# Starts when .github/newest-months-run changes on the branch below: the short test, then the months listed in that file.
+# Starts only by hand, from the Actions page: the short test, then the months typed there.
 on:
-  push:
-    branches: [claude/project-thread-qy9o4q]
-    paths: [.github/newest-months-run]
+  workflow_dispatch:
+    inputs:
+      months:
+        description: Months to count, such as 2026-12 2027-01
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -36,7 +39,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: lichess-counts, path: site/counts.txt, retention-days: 90 }
       - id: months
-        run: echo "months=$(grep -E '^20[0-9]{2}-[0-9]{2}$' .github/newest-months-run | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
+        env:
+          MONTHS: ${{ inputs.months }}
+        run: echo "months=$(tr -s ' ,' '\n' <<< "$MONTHS" | { grep -E '^20[0-9]{2}-[0-9]{2}$' || true; } | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
 
   count:
     needs: check

@@ -1,11 +1,14 @@
 name: Add up the counted Lichess months
 
 # Adds each counted month into one small batch and prints them all in the log, compressed.
-# Starts when .github/merge-months-run changes on the branch below. That file lists the runs that did the counting.
+# Starts only by hand, from the Actions page, with the numbers of the runs that did the counting.
 on:
-  push:
-    branches: [claude/project-thread-qy9o4q]
-    paths: [.github/merge-months-run]
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: Run numbers, such as 52312329432
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -23,8 +26,9 @@ jobs:
       - name: Download the counts
         env:
           GH_TOKEN: ${{ github.token }}
+          RUNS: ${{ inputs.runs }}
         run: |
-          for run in $(grep -E '^[0-9]+$' .github/merge-months-run); do gh run download "$run" --pattern 'counted-*' --dir counted; done
+          for run in $(tr -s ' ,' '\n' <<< "$RUNS" | grep -E '^[0-9]+$'); do gh run download "$run" --pattern 'counted-*' --dir counted; done
           ls counted | wc -l
       - name: Add them up
         run: |

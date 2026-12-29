@@ -24,11 +24,11 @@ Counting speed on the same 123,240 games: Apple M2 Max 25,400 a second, a Claude
 ## Run it
 
 `bash scripts/count-copy.sh 2024-01 0 1` counts one month and fails if any game goes missing.
-`.github/workflows/full-lichess.yml` runs every month, once a commit says to.
+`.github/workflows/full-lichess.yml` counts every month when `everything` is ticked.
 
-To add a new month from Lichess's own site, list it in `.github/newest-months-run` (`newest-months.yml` counts it in 2 to 6 hours). Then put that run's number in `.github/merge-months-run`, and `merge-months.yml` adds its batches into one small file and prints it in the log. Both start from pushes to the branch named in them. `scripts/check-full-count.py` compares every month with Lichess's list.
+To add a new month from Lichess's own site, start `newest-months.yml` with that month (2 to 6 hours). Then start `merge-months.yml` with that run's number. It adds the month's batches into one small file and prints it in the log. `scripts/check-full-count.py` compares every month with Lichess's list.
 
-Restarting that branch from main and force-pushing it can start all three workflows again, a whole recount included. It happened on December 29, 2026 and was cancelled within minutes. After such a push, check the Actions page and cancel them.
+**All three start only by hand**, from the Actions page. They used to start from pushes, and on December 29, 2026 a documentation push restarted two months of counting (cancelled within minutes). `tests/countingWorkflows.test.ts` fails if any of them can start another way.
 
 Two traps, both now fail the count instead of passing quietly:
 
