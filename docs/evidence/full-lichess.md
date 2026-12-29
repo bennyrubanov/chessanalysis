@@ -154,3 +154,40 @@ Not shown: How the averages changed from year to year
 | Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-28 20:56 | proven | chessis.fun scripts/global-averages.cjs over the 167 monthly files | On the site before: 1,651.80 and 9.35%, from 13,975,236 January 2024 games. 15,638 games end in mate but carry another termination tag, so checkmates and mated kings differ by that many | One file a month, added with scripts/merge-batches.cjs |  |
+
+## full-lichess/18: What the whole count shows about pieces, openings, endings and years
+
+Fresh for: always
+Not shown: Why any of the changes over time happened
+
+| Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-29 22:30 | proven | Sums by script over the 167 monthly files | The figures in FINDINGS.md. A draw adds a half to each side's wins in `openings`, so win rates subtract it | docs/FINDINGS.md |  |
+
+## full-lichess/19: The engine is roughly 90 times faster than the 2024 run on the same kind of laptop
+
+Fresh for: always
+Settled by: Running the January 2024 code and the current engine on the same games on one machine
+Not shown: A full run of the old code on the same games today. The 2024 figure covers a whole run, the 2026 one a short counting test
+
+| Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-29 22:37 | likely | The January 2024 slide deck and the M2 Max test | About 280 games a second (13.9 million in 14 hours) against 25,400 | https://github.com/bennyrubanov/chessanalysis/pull/69 |  |
+
+## full-lichess/20: The January 2024 runs lost about 58% of their games
+
+Fresh for: always
+Not shown: How much was overwritten and how much failed for other reasons
+
+| Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-29 22:50 | proven | Saved 2024 output against the 2026 monthly files | 7,068,451 of 11,658,826 games from May 2017 and 6,880,094 of 21,399,357 from May 2018 | docs/EARLIER-RUNS.md |  |
+
+## full-lichess/21: The 2024 and 2026 counts agree on November 2013
+
+Fresh for: always
+Not shown: That a mistake shared by both versions of the code is absent
+
+| Read (UTC) | Status | Source | What it showed | Evidence | Why the status changed |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-29 22:50 | proven | Saved January 20, 2024 output against 2013-11 in the 2026 count | 486,740 and 486,752 games, the same average rating (1612.99) and gap (150.42), and no piece's captures or deaths differ by more than 21 | docs/EARLIER-RUNS.md |  |
