@@ -1,0 +1,27 @@
+name: Pull request credit lines
+
+# Claude's cloud adds a credit footer each time it saves a description. This takes it off again within a minute.
+on:
+  pull_request:
+    types: [opened, edited, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency: pr-credit-lines-${{ github.event.pull_request.number }}
+
+jobs:
+  strip:
+    # Only this repo's own branches: descriptions written by contributors are theirs.
+    if: github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.body, 'claude.')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node --test scripts/pr-credit-lines.test.cjs
+      - run: node scripts/pr-credit-lines.cjs ${{ github.event.pull_request.number }}
+        env:
+          GH_TOKEN: ${{ github.token }}

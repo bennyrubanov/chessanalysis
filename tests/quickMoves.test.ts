@@ -48,3 +48,11 @@ it('rejects an unneeded file letter in strict mode only', () => {
   expect(chess._moveFromSan('Nge7', false)).toMatchObject({ piece: 'n', to: 0x14 });
   expect(chess._moveFromSan('Ne7', true)).toMatchObject({ piece: 'n', to: 0x14 });
 });
+
+it('leaves text that is not a plain move to the full reader', () => {
+  const chess: any = new Chess();
+  chess.load(START);
+  for (const text of ['', 'e', 'e9', 'i4', 'Xf3', 'Nf3N', 'xNf3', 'N3f', 'O-O', '--', 'e4=', 'Nf3=Q', '4e', 'NNf3'])
+    expect(chess._quickSan(text)).toBeNull();
+  expect(chess._quickSan('Nf3')).toMatchObject({ piece: 'n', from: 0x76, to: 0x55 });
+});
