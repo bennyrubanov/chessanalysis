@@ -97,7 +97,8 @@ async function main() {
   }
   await Promise.all(running);
   await Promise.all(workers.map(worker => worker.terminate()));
-  const most = [...players].sort((a, b) => b[1] - a[1]).slice(0, 20);
+  // Ties go by name, because batches can finish in any order.
+  const most = [...players].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 20);
   out.end(JSON.stringify({ players: players.size, most }) + '\n');
   // Every name, so that months counted on different machines can still be added together.
   if (option('players')) writeFileSync(option('players'), [...players].map(([name, games]) => `${name}\t${games}\n`).join(''));

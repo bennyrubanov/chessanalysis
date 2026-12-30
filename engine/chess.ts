@@ -626,6 +626,9 @@ function inferPieceType(san: string) {
 
 // Parses all of the decorators out of a SAN string
 function strippedSan(move: string) {
+  // Nothing to remove when it ends in a rank and has no equals sign, which is most moves
+  const last = move.charCodeAt(move.length - 1);
+  if (last >= 49 && last <= 56 && move.indexOf('=') === -1) return move;
   // Remove equals sign (pawn promotion) and trailing characters (check, checkmate, annotations)
   return move.replace(/=/, '').replace(/[+#]?[?!]*$/, '');
 }
@@ -675,7 +678,6 @@ function flagText(flags: number) {
   for (const flag in BITS) if (BITS[flag] & flags) text += FLAGS[flag];
   return text;
 }
-const SAN = /^([NBRQK])?([a-h])?([1-8])?(x)?([a-h][1-8])([QRBN])?$/;
 let startBoard: Piece[] | null = null;
 
 export class Chess {
@@ -761,49 +763,87 @@ export class Chess {
     return false;
   }
 
+  // Whether moving `from` to `to` leaves the mover's own king out of check. `ep` is the pawn taken en passant, or -1.
+  private _isSafe(from: number, to: number, ep: number, them: Color, king: number) {
+    const board = this._board;
+    const mover = board[from];
+    const target = board[to];
+    const epPiece = ep >= 0 ? board[ep] : undefined;
+    board[to] = mover;
+    board[from] = undefined;
+    if (ep >= 0) board[ep] = undefined;
+    const bad = this._attackedFrom(them, mover.type === KING ? to : king);
+    board[from] = mover;
+    board[to] = target;
+    if (ep >= 0) board[ep] = epPiece;
+    return !bad;
+  }
+
   // The one legal move an ordinary SAN names, or null to leave it to the full parser.
+  // Reads the text from its end: promotion, landing square, x, rank, file, piece. Anything else is left to the full parser.
   private _quickSan(san: string): InternalMove | null {
-    const m = SAN.exec(san);
-    if (!m) return null;
+    let end = san.length - 1;
+    let promotion: PieceType | undefined;
+    switch (san.charCodeAt(end)) {
+      case 81: promotion = QUEEN; end--; break;
+      case 82: promotion = ROOK; end--; break;
+      case 66: promotion = BISHOP; end--; break;
+      case 78: promotion = KNIGHT; end--; break;
+    }
+    if (end < 1) return null;
+    const toRank = 56 - san.charCodeAt(end--);
+    const toFile = san.charCodeAt(end--) - 97;
+    if (!(toRank >= 0 && toRank < 8 && toFile >= 0 && toFile < 8)) return null;
+    const takes = end >= 0 && san.charCodeAt(end) === 120;
+    if (takes) end--;
+    let wantRank = -1;
+    let wantFile = -1;
+    let type: PieceType | undefined;
+    if (end >= 0) {
+      const at = 56 - san.charCodeAt(end);
+      if (at >= 0 && at < 8) { wantRank = at; end--; }
+    }
+    if (end >= 0) {
+      const at = san.charCodeAt(end) - 97;
+      if (at >= 0 && at < 8) { wantFile = at; end--; }
+    }
+    if (end >= 0) {
+      switch (san.charCodeAt(end--)) {
+        case 78: type = KNIGHT; break;
+        case 66: type = BISHOP; break;
+        case 82: type = ROOK; break;
+        case 81: type = QUEEN; break;
+        case 75: type = KING; break;
+        default: return null;
+      }
+    }
+    if (end >= 0) return null;
+
     const board = this._board;
     const us = this._turn;
     const them = swapColor(us);
-    const to = Ox88[m[5] as Square];
+    const to = toRank * 16 + toFile;
     const target = board[to];
-    if (target ? target.color === us || !m[4] : m[4] && (m[1] || to !== this._epSquare)) return null;
-    const wantFile = m[2] ? m[2].charCodeAt(0) - 97 : -1;
-    const wantRank = m[3] ? 56 - m[3].charCodeAt(0) : -1;
+    if (target ? target.color === us || !takes : takes && (type || to !== this._epSquare)) return null;
     const king = this._kings[us];
-    let found = -1;
-    const legal = (from: number) => {
-      const mover = board[from];
-      const ep = !target && m[4] ? to + (us === WHITE ? 16 : -16) : -1;
-      const epPiece = ep >= 0 ? board[ep] : undefined;
-      board[to] = mover;
-      board[from] = undefined;
-      if (ep >= 0) board[ep] = undefined;
-      const bad = this._attackedFrom(them, mover.type === KING ? to : king);
-      board[from] = mover;
-      board[to] = target;
-      if (ep >= 0) board[ep] = epPiece;
-      return !bad;
-    };
-    if (!m[1]) {
-      if (m[3] || !!m[2] !== !!m[4]) return null;
+    if (!type) {
+      if (wantRank >= 0 || wantFile >= 0 !== takes) return null;
       const back = us === WHITE ? 16 : -16;
-      const last = to >> 4 === 0 || to >> 4 === 7;
-      if (last !== !!m[6]) return null;
+      const last = toRank === 0 || toRank === 7;
+      if (last !== !!promotion) return null;
       let flags = BITS.NORMAL;
       let from: number;
+      let ep = -1;
       let capture: any;
-      if (m[4]) {
-        from = to + back + wantFile - (to & 7);
-        if (Math.abs(wantFile - (to & 7)) !== 1) return null;
+      if (takes) {
+        from = to + back + wantFile - toFile;
+        if (Math.abs(wantFile - toFile) !== 1) return null;
         if (target) {
           capture = { type: target.type, uas: target.uas };
           flags = BITS.CAPTURE;
         } else {
-          const file = m[5][0];
+          const file = 'abcdefgh'[toFile];
+          ep = to + back;
           capture = { type: PAWN, uas: us === BLACK ? 'P' + file.toUpperCase() : 'p' + file };
           flags = BITS.EP_CAPTURE;
         }
@@ -816,23 +856,25 @@ export class Chess {
         }
       }
       const pawn = board[from];
-      if (!pawn || pawn.type !== PAWN || pawn.color !== us || !legal(from)) return null;
+      if (!pawn || pawn.type !== PAWN || pawn.color !== us || !this._isSafe(from, to, ep, them, king)) return null;
       const move: any = { color: us, from, to, piece: PAWN, capture, uas: pawn.uas, flags };
       if (last) {
-        move.promotion = m[6].toLowerCase();
+        move.promotion = promotion;
         move.flags |= BITS.PROMOTION;
       }
       return move;
     }
-    if (m[6]) return null;
-    const type = m[1].toLowerCase() as PieceType;
+    if (promotion) return null;
+    let found = -1;
     const slides = type !== KNIGHT && type !== KING;
-    for (const o of PIECE_OFFSETS[type]) {
+    const offsets = PIECE_OFFSETS[type];
+    for (let i = 0; i < offsets.length; i++) {
+      const o = offsets[i];
       let t = to + o;
       while (!(t & 0x88)) {
         const q = board[t];
         if (q) {
-          if (q.type === type && q.color === us && (wantFile < 0 || wantFile === (t & 7)) && (wantRank < 0 || wantRank === t >> 4) && legal(t)) {
+          if (q.type === type && q.color === us && (wantFile < 0 || wantFile === (t & 7)) && (wantRank < 0 || wantRank === t >> 4) && this._isSafe(t, to, -1, them, king)) {
             if (found >= 0) return null;
             found = t;
           }
@@ -1971,7 +2013,7 @@ export class Chess {
         const prettyMove = this._makePretty(move, moves[halfMove]);
         result.push({
           move: prettyMove,
-          board: [...this._board], // need to copy the board, not pass a reference to it since we are aggregating and doing one game at a time. Copying this is SLOW
+          board: this._board.slice(), // a copy, since the board changes with the next move
         });
       }
     }

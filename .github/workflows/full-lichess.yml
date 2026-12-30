@@ -1,11 +1,18 @@
 name: Count every Lichess game
 
-# Counts every Lichess month that is on Hugging Face, four machines at a time.
-# Starts when .github/full-lichess-run changes on the branch below. Nothing is published from here.
+# Counts every Lichess month that is on Hugging Face, five machines at a time.
+# Starts only by hand, from the Actions page. Nothing is published from here.
 on:
-  push:
-    branches: [claude/project-thread-qy9o4q]
-    paths: [.github/full-lichess-run]
+  workflow_dispatch:
+    inputs:
+      everything:
+        description: Count every month after the short check (about 2.5 days)
+        type: boolean
+        default: false
+      skip:
+        description: Months to leave out, such as 2026-07 2026-08
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -40,6 +47,8 @@ jobs:
           mkdir short && cd short && bash ../scripts/count-copy.sh 2024-01 0 2 6
           cat summary.json && ls -l && xz -T0 -6 batches.jsonl && ls -l batches.jsonl.xz
       - id: plan
+        env:
+          SKIP: ${{ inputs.skip }}
         run: |
           node scripts/full-lichess-plan.cjs > matrix.json
           node -e "console.log('JOBS', JSON.parse(require('fs').readFileSync('matrix.json')).include.length)"
@@ -47,13 +56,12 @@ jobs:
 
   count:
     needs: check
-    # Only a commit that says so starts the long run.
-    if: contains(github.event.head_commit.message, '[count everything]')
+    if: inputs.everything
     runs-on: ubuntu-latest
     timeout-minutes: 350
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 5
       matrix: ${{ fromJSON(needs.check.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
