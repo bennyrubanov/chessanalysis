@@ -4,7 +4,7 @@ import { mergePlayerStats } from '../engine/mergePlayerStats';
 import { materialSwing } from '../engine/metrics/swings';
 import { rivalsFrom } from '../engine/metrics/opponents';
 import { Chess } from '../engine/chess';
-import { mergeTrophies, trophiesIn, TROPHY_IDS } from '../engine/trophies';
+import { mergeTrophies, readTrophies, trophiesIn, trophiesNotChecked, TROPHY_IDS, TROPHY_SINCE, TROPHY_VERSION } from '../engine/trophies';
 
 beforeAll(() => {
   jest.spyOn(console, 'log').mockImplementation(() => {});
@@ -212,4 +212,45 @@ describe('rivals', () => {
     assert.equal(rivalsFrom([]), undefined);
     assert.deepEqual(rivalsFrom([[['A', 1, 0, 0]]]), { nemeses: [], victims: [], regulars: [] });
   });
+});
+
+// The 36 trophies of version 1. Never add to this list: a new trophy gets a number in TROPHY_SINCE instead.
+const FIRST = ['scholars-mate', 'back-rank-mate', 'quick-mate', 'knight-mate', 'promotion-mate', 'pawn-mate', 'double-check-mate',
+  'king-hunt', 'smothered-mate', 'underpromotion-mate', 'king-mate', 'castling-mate', 'en-passant-mate', 'corner-knight-mate',
+  'bishop-knight-mate', 'upset', 'comeback', 'no-queen', 'marathon', 'pacifist', 'bongcloud', 'giant-killer', 'pawns-only', 'full-army',
+  'king-walk', 'en-passant', 'royal-fork', 'underpromotion', 'family-fork', 'rampage', 'three-queens', 'zigzag', 'stalemate-escape',
+  'four-corners', 'pawn-tower', 'pawn-wall'];
+
+it('a trophy added after version 1 says which version it came in', () => {
+  const since: Record<string, number | undefined> = TROPHY_SINCE;
+  for (const id of TROPHY_IDS) {
+    if (!FIRST.includes(id)) assert.ok(since[id] > 1, `${id} is new: give it a version in TROPHY_SINCE`);
+    assert.ok((since[id] ?? 1) <= TROPHY_VERSION, `${id} is from a version above TROPHY_VERSION`);
+  }
+  assert.ok(Object.keys(since).every(id => (TROPHY_IDS as readonly string[]).includes(id)));
+  assert.equal(TROPHY_VERSION, Math.max(1, ...Object.values(since)), 'TROPHY_VERSION is the newest trophy version');
+});
+
+it('adding a trophy keeps every trophy older results found', () => {
+  const link = 'https://lichess.org/g1';
+  const old = { version: 1, games: 10, found: { 'knight-mate': { times: 2, link }, 'pawn-wall': { times: 1, link } } };
+  const fresh = { version: 2, games: 5, found: { 'knight-mate': { times: 1, link: 'https://lichess.org/g2' }, 'pawn-wall': { times: 3, link } } };
+  // Version 2 changed what earns a pawn wall. Everything else is as it was.
+  const rules = { version: 2, since: { 'pawn-wall': 2 } };
+
+  assert.deepEqual(readTrophies(old, rules), { version: 1, games: 10, found: { 'knight-mate': { times: 2, link } } });
+  assert.deepEqual(trophiesNotChecked(old, rules), ['pawn-wall']);
+  assert.deepEqual(readTrophies(fresh, rules), fresh);
+  assert.deepEqual(trophiesNotChecked(fresh, rules), []);
+
+  // Old and new games together are only as checked as the old ones.
+  assert.deepEqual(mergeTrophies([old, fresh], rules), { version: 1, games: 15, found: { 'knight-mate': { times: 3, link } } });
+  assert.deepEqual(mergeTrophies([fresh, fresh], rules)?.found['pawn-wall'], { times: 6, link });
+
+  // Results from a newer engine are read by the rules this one knows.
+  assert.equal(readTrophies({ ...fresh, version: 7 }, rules)?.version, 2);
+  for (const bad of [undefined, null, {}, { version: 0, games: 3, found: {} }, { version: 1, games: 0, found: {} }, { version: 1.5, games: 3, found: {} }])
+    assert.equal(readTrophies(bad, rules), undefined);
+  // Names that are not trophies, and inherited ones, are never read.
+  assert.deepEqual(readTrophies({ version: 2, games: 1, found: { constructor: { times: 1, link }, nonsense: { times: 1, link } } }, rules)?.found, {});
 });
