@@ -9,6 +9,7 @@ copy of the code.
 | `analyze.ts` | Takes a list of PGNs and returns every statistic. It replays each game once |
 | `metrics/` | The statistics, one class each |
 | `playerStats.ts`, `mergePlayerStats.ts` | The same counts for one player's own pieces, and adding batches of them together |
+| `replays.ts` | Keeps the moves of the games behind the longest walk and the longest capture streak, so a page can replay them |
 | `findOpening.ts`, `openings/` | Names an opening by the last named position the game reached. The lists are [Lichess's](https://github.com/lichess-org/chess-openings) (CC0). After replacing one, run `node scripts/build-openings.cjs` |
 | `community/` | What a [community analysis](../community/README.md) can use, and the checks it must pass |
 
