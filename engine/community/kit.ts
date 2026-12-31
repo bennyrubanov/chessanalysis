@@ -25,10 +25,29 @@ export interface Move {
   readonly mate: boolean;
 }
 
+/** One piece on the board. */
+export interface Placed {
+  readonly piece: PieceName;
+  readonly color: Color;
+  /** Its starting identity, as in Move.pieceId. */
+  readonly id: string;
+  readonly square: string;
+}
+
+/** The position after one move. */
+export interface Position {
+  /** The piece on a square such as 'e4', or null. */
+  at(square: string): Placed | null;
+  /** Every piece on the board, or one side's. */
+  pieces(color?: Color): readonly Placed[];
+}
+
 export interface Game {
   /** The side of the player whose page this is. Null when it isn't known, or when they played themselves. */
   readonly player: Color | null;
   readonly moves: readonly Move[];
+  /** The board after the move with that `ply`, so `after(moves.length)` is the last position. Null for any other number. */
+  after(ply: number): Position | null;
   readonly winner: Color | 'draw' | null;
   /** PGN headers by name, such as headers.TimeControl. Any of them can be missing. */
   readonly headers: Readonly<Record<string, string | undefined>>;
@@ -39,6 +58,8 @@ export interface Tally {
   count(key: string, by?: number): void;
   /** Offer this game as the record holder. The highest value wins and its game is linked. */
   record(value: number): void;
+  /** This game earned one of the analysis's `trophies`. Counted once a game, and the game is linked. */
+  award(trophy: string): void;
 }
 
 export interface Totals {
@@ -48,6 +69,29 @@ export interface Totals {
   get(key: string): number;
   /** Every counter, highest first. */
   entries(): [string, number][];
+}
+
+/** A feat a player can pull off in one game. It joins the trophies on their page. */
+export type TrophyPiece = 'p' | 'n' | 'b' | 'r' | 'q' | 'k';
+export interface TrophyIdea {
+  /** Lowercase words and hyphens, such as 'corner-pocket'. Never change it: pages remember trophies by it. */
+  id: string;
+  /** Up to 24 characters. */
+  name: string;
+  /** What to do, starting with a verb, in up to 70 characters. */
+  how: string;
+  /** The chess piece its badge is drawn with. A king when left out. */
+  piece?: TrophyPiece;
+}
+
+/** One number players are ranked by, highest first. */
+export interface Ranking {
+  /** What the number is, such as 'corner mates per 100 games'. Up to 40 characters. */
+  label: string;
+  /** The number for one player's totals. Null when there is nothing to rank. */
+  value(totals: Totals): number | null;
+  /** Players with fewer games are not ranked. 30 unless you say otherwise. */
+  minGames?: number;
 }
 
 export type Card =
@@ -68,6 +112,8 @@ export interface Example {
   /** Exactly the counters this one game must produce, worked out by hand. */
   counts: Record<string, number>;
   record?: number;
+  /** Exactly the trophies this one game must earn. None unless you say otherwise. */
+  trophies?: string[];
 }
 
 export interface Analysis {
@@ -88,6 +134,10 @@ export interface Analysis {
   game(game: Game, tally: Tally): void;
   /** Turns the totals into a card. Return null when there is nothing to show. */
   show(totals: Totals): Card | null;
+  /** Optional. Puts players on the leaderboard and in comparisons by one number. */
+  rank?: Ranking;
+  /** Optional, up to 3. Award them in `game` with `tally.award(id)`. */
+  trophies?: TrophyIdea[];
   examples: Example[];
 }
 
@@ -105,17 +155,23 @@ export interface Saved {
   version: number;
   counts: Record<string, number>;
   record?: { value: number; link: string };
+  /** Games that earned each trophy, and one of them. Trophies never earned are left out. */
+  awards?: Record<string, { times: number; link: string }>;
 }
 export type SavedAll = Record<string, Saved>;
 
 /** Counters per analysis. Results share one 1 MiB database document per player. */
 export const MAX_KEYS = 80;
+export const MAX_TROPHIES = 3;
+export const DEFAULT_MIN_GAMES = 30;
+const SLUG = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 const KEY = /^[A-Za-z0-9][A-Za-z0-9 _+-]{0,39}$/;
 const SQUARE = /^[a-h][1-8]$/;
 const NAMES: Record<string, PieceName> = {
   p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king',
 };
 
+type EnginePiece = { readonly type: string; readonly color: string; readonly uas: string };
 type EngineMove = {
   readonly color: string; readonly piece: string; readonly uas: string;
   readonly from: string; readonly to: string; readonly flags: string;
@@ -143,8 +199,34 @@ export function playerSide(metadata: readonly string[] = []): Color | null {
   return metadata.includes('[PlayerSide "white"]') ? 'white' : metadata.includes('[PlayerSide "black"]') ? 'black' : null;
 }
 
+// The engine's board has 16 slots a row, eighth rank first. Only the first 8 of each row are squares.
+function position(board: readonly (EnginePiece | null | undefined)[] | undefined): Position | null {
+  if (!board) return null;
+  const bySquare: Record<string, Placed> = Object.create(null);
+  const all: Placed[] = [];
+  for (let rank = 0; rank < 8; rank++) {
+    for (let file = 0; file < 8; file++) {
+      const piece = board[rank * 16 + file];
+      if (!piece || !NAMES[piece.type]) continue;
+      const square = 'abcdefgh'[file] + (8 - rank);
+      const placed: Placed = Object.freeze({ piece: NAMES[piece.type], color: piece.color === 'w' ? 'white' as const : 'black' as const, id: piece.uas, square });
+      bySquare[square] = placed;
+      all.push(placed);
+    }
+  }
+  Object.freeze(all);
+  const sides = { white: Object.freeze(all.filter(p => p.color === 'white')), black: Object.freeze(all.filter(p => p.color === 'black')) };
+  return Object.freeze({
+    at: (square: string) => (SQUARE.test(square) ? bySquare[square] ?? null : null),
+    pieces: (color?: Color) => (color === 'white' || color === 'black' ? sides[color] : all),
+  });
+}
+
 /** Converts either repo's replay of a game into the view analyses see. Frozen, so no analysis can affect another. */
-export function toGame(history: readonly { readonly move: EngineMove }[], metadata: readonly string[] = []): Game {
+export function toGame(
+  history: readonly { readonly move: EngineMove; readonly board?: readonly (EnginePiece | null | undefined)[] }[],
+  metadata: readonly string[] = [],
+): Game {
   const headers: Record<string, string> = Object.create(null);
   for (const line of metadata) {
     const match = /^\[(\w+) "(.*)"\]$/.exec(line.trim());
@@ -167,7 +249,13 @@ export function toGame(history: readonly { readonly move: EngineMove }[], metada
   }));
   const winner = headers.Result === '1-0' ? 'white' : headers.Result === '0-1' ? 'black'
     : headers.Result === '1/2-1/2' ? 'draw' : null;
-  return Object.freeze({ player: playerSide(metadata), moves: Object.freeze(moves), winner, headers: Object.freeze(headers) });
+  // Built only when an analysis asks, since most never look at the board.
+  const seen = new Map<number, Position | null>();
+  const after = (ply: number): Position | null => {
+    if (!seen.has(ply)) seen.set(ply, position(Number.isInteger(ply) ? history[ply - 1]?.board : undefined));
+    return seen.get(ply) ?? null;
+  };
+  return Object.freeze({ player: playerSide(metadata), moves: Object.freeze(moves), after, winner, headers: Object.freeze(headers) });
 }
 
 /** Runs every analysis over one batch of games. One that throws is dropped and never affects the rest. */
@@ -176,9 +264,20 @@ export function startRun(analyses: readonly Analysis[], onError: (id: string, er
   return {
     add(game: Game): void {
       const link = game.headers.Site ?? '';
+      // Like the built-in trophies: only the page's player earns one, and never in a casual game, where any position can be set up.
+      const canAward = game.player !== null && !/^(unrated|casual)\b/i.test(game.headers.Event ?? '');
       for (const [analysis, saved] of live) {
         try {
+          const awarded = new Set<string>();
           analysis.game(game, {
+            award(trophy) {
+              if (!analysis.trophies?.some(({ id }) => id === trophy)) throw new Error(`Not one of this analysis's trophies: ${JSON.stringify(trophy)}`);
+              if (!canAward || awarded.has(trophy)) return;
+              awarded.add(trophy);
+              const awards = (saved.awards ??= {});
+              const entry = at(awards, trophy) ?? (awards[trophy] = { times: 0, link });
+              entry.times++;
+            },
             count(key, by = 1) {
               if (!KEY.test(key)) throw new Error(`Counter name not allowed: ${JSON.stringify(key)}`);
               if (!Number.isSafeInteger(by) || by < 0) throw new Error(`Counter ${key} needs a whole number, got ${by}`);
@@ -215,6 +314,12 @@ export function mergeRuns(runs: readonly (SavedAll | undefined)[]): SavedAll {
     for (const part of parts) {
       for (const [key, n] of Object.entries(part.counts)) total.counts[key] = (at(total.counts, key) ?? 0) + n;
       if (part.record && (!total.record || part.record.value > total.record.value)) total.record = { ...part.record };
+      for (const [trophy, { times, link }] of Object.entries(part.awards ?? {})) {
+        const awards = (total.awards ??= {});
+        const entry = at(awards, trophy) ?? (awards[trophy] = { times: 0, link });
+        entry.times += times;
+        entry.link ||= link;
+      }
     }
     merged[id] = total;
   }
@@ -239,14 +344,57 @@ export function validateCard(card: Card): Card {
   return card;
 }
 
+const totalsOf = (saved: Saved, games: number): Totals => ({
+  games,
+  record: saved.record ?? null,
+  get: key => at(saved.counts, key) ?? 0,
+  entries: () => Object.entries(saved.counts).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)),
+});
+
 /** The card for saved totals, or null if there is nothing valid to show. */
 export function cardFor(analysis: Analysis, saved: Saved | undefined, games: number): Card | null {
   if (!saved || saved.version !== analysis.version) return null;
-  const card = analysis.show({
-    games,
-    record: saved.record ?? null,
-    get: key => at(saved.counts, key) ?? 0,
-    entries: () => Object.entries(saved.counts).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)),
-  });
+  const card = analysis.show(totalsOf(saved, games));
   return card && validateCard(card);
+}
+
+/** Throws unless an analysis's ranking and trophies are ones the site can show. */
+export function validateExtras(analysis: Analysis): void {
+  const text = (value: unknown, max: number) => typeof value === 'string' && value.trim().length > 0 && value.length <= max;
+  const { rank, trophies } = analysis;
+  if (rank !== undefined) {
+    if (!rank || typeof rank.value !== 'function' || !text(rank.label, 40)) throw new Error('rank needs a value function and a label of up to 40 characters');
+    if (rank.minGames !== undefined && !(Number.isSafeInteger(rank.minGames) && rank.minGames >= 1)) throw new Error('rank.minGames must be a whole number, 1 or more');
+  }
+  if (trophies !== undefined) {
+    if (!Array.isArray(trophies) || !trophies.length || trophies.length > MAX_TROPHIES) throw new Error(`trophies must list 1 to ${MAX_TROPHIES}`);
+    for (const trophy of trophies) {
+      if (!trophy || typeof trophy.id !== 'string' || trophy.id.length > 40 || !SLUG.test(trophy.id)) throw new Error('a trophy id uses lowercase words and hyphens, such as corner-pocket');
+      if (!text(trophy.name, 24) || !text(trophy.how, 70)) throw new Error(`trophy ${trophy.id} needs a name of up to 24 characters and a how of up to 70`);
+      if (trophy.piece !== undefined && !(typeof trophy.piece === 'string' && trophy.piece.length === 1 && 'pnbrqk'.includes(trophy.piece))) throw new Error(`trophy ${trophy.id}: piece is one of p, n, b, r, q, k`);
+    }
+    if (new Set(trophies.map(({ id }) => id)).size !== trophies.length) throw new Error('two trophies have the same id');
+  }
+}
+
+/** The number a player is ranked by, or null: no ranking, too few games, other version, or nothing to rank. */
+export function rankFor(analysis: Analysis, saved: Saved | undefined, games: number): { value: number; label: string } | null {
+  const { rank } = analysis;
+  if (!rank || !saved || saved.version !== analysis.version || !(games >= (rank.minGames ?? DEFAULT_MIN_GAMES))) return null;
+  const value = rank.value(totalsOf(saved, games));
+  if (value === null) return null;
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw new Error('rank.value must return a number of 0 or more, or null');
+  return { value, label: rank.label };
+}
+
+/**
+ * An analysis's trophies for one player. `times` is 0 for one not earned. Null when the saved results never looked:
+ * they are from another version, or from before the analysis existed. That is "not checked yet", never "not found".
+ */
+export function trophiesFor(analysis: Analysis, saved: Saved | undefined): (TrophyIdea & { times: number; link: string })[] | null {
+  if (!analysis.trophies?.length || !saved || saved.version !== analysis.version) return null;
+  return analysis.trophies.map(({ id, name, how, piece = 'k' }) => {
+    const found = saved.awards ? at(saved.awards, id) : undefined;
+    return { id, name, how, piece, times: found?.times ?? 0, link: found?.link ?? '' };
+  });
 }
