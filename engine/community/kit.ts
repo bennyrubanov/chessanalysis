@@ -72,6 +72,7 @@ export interface Totals {
 }
 
 /** A feat a player can pull off in one game. It joins the trophies on their page. */
+export type TrophyPiece = 'p' | 'n' | 'b' | 'r' | 'q' | 'k';
 export interface TrophyIdea {
   /** Lowercase words and hyphens, such as 'corner-pocket'. Never change it: pages remember trophies by it. */
   id: string;
@@ -79,6 +80,8 @@ export interface TrophyIdea {
   name: string;
   /** What to do, starting with a verb, in up to 70 characters. */
   how: string;
+  /** The chess piece its badge is drawn with. A king when left out. */
+  piece?: TrophyPiece;
 }
 
 /** One number players are ranked by, highest first. */
@@ -368,6 +371,7 @@ export function validateExtras(analysis: Analysis): void {
     for (const trophy of trophies) {
       if (!trophy || typeof trophy.id !== 'string' || trophy.id.length > 40 || !SLUG.test(trophy.id)) throw new Error('a trophy id uses lowercase words and hyphens, such as corner-pocket');
       if (!text(trophy.name, 24) || !text(trophy.how, 70)) throw new Error(`trophy ${trophy.id} needs a name of up to 24 characters and a how of up to 70`);
+      if (trophy.piece !== undefined && !(typeof trophy.piece === 'string' && trophy.piece.length === 1 && 'pnbrqk'.includes(trophy.piece))) throw new Error(`trophy ${trophy.id}: piece is one of p, n, b, r, q, k`);
     }
     if (new Set(trophies.map(({ id }) => id)).size !== trophies.length) throw new Error('two trophies have the same id');
   }
@@ -389,8 +393,8 @@ export function rankFor(analysis: Analysis, saved: Saved | undefined, games: num
  */
 export function trophiesFor(analysis: Analysis, saved: Saved | undefined): (TrophyIdea & { times: number; link: string })[] | null {
   if (!analysis.trophies?.length || !saved || saved.version !== analysis.version) return null;
-  return analysis.trophies.map(({ id, name, how }) => {
+  return analysis.trophies.map(({ id, name, how, piece = 'k' }) => {
     const found = saved.awards ? at(saved.awards, id) : undefined;
-    return { id, name, how, times: found?.times ?? 0, link: found?.link ?? '' };
+    return { id, name, how, piece, times: found?.times ?? 0, link: found?.link ?? '' };
   });
 }

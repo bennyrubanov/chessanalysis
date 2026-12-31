@@ -170,11 +170,11 @@ test('a ranking needs enough games and a real number', () => {
 
   const extras = extra => () => kit.validateExtras(analysis(() => {}, extra));
   assert.doesNotThrow(extras({}));
-  assert.doesNotThrow(extras({ rank: rate.rank, trophies: [{ id: 'corner-pocket', name: 'Corner pocket', how: 'Mate in a corner' }] }));
+  assert.doesNotThrow(extras({ rank: rate.rank, trophies: [{ id: 'corner-pocket', name: 'Corner pocket', how: 'Mate in a corner', piece: 'n' }] }));
   for (const rank of [{ label: 'x' }, { label: '', value() {} }, { label: 'x'.repeat(41), value() {} }, { label: 'x', value() {}, minGames: 0 }])
     assert.throws(extras({ rank }));
   const trophy = { id: 'ok', name: 'Ok', how: 'Do it' };
-  for (const trophies of [[], [trophy, trophy], [{ ...trophy, id: 'Not Ok' }], [{ ...trophy, id: 'constructor-' }], [{ ...trophy, name: '' }],
+  for (const trophies of [[], [trophy, trophy], [{ ...trophy, id: 'Not Ok' }], [{ ...trophy, id: 'constructor-' }], [{ ...trophy, name: '' }], [{ ...trophy, piece: 'x' }], [{ ...trophy, piece: 'qk' }],
     [{ ...trophy, how: 'x'.repeat(71) }], [1, 2, 3, 4].map(n => ({ ...trophy, id: 'ok' + n }))]) assert.throws(extras({ trophies }));
 });
 
