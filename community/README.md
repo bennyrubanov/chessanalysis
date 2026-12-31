@@ -23,6 +23,16 @@ An analysis has two parts:
 - **`show`** turns the totals into a card: one `number`, up to 12 `bars`, or a chess `board` shaded by square.
   The site draws it, so your card matches the rest of the page in light and dark mode.
 
+Three optional parts let it reach more of the site. They are in the kit now and the site is being taught to draw them:
+
+- **`rank`** ranks players by one number: `rank: { label: 'corner mates', value: totals => totals.get('mates') }`. Return `null` when there is
+  nothing to rank. Players with under 30 games are left out unless you set `minGames`.
+- **`trophies`** (up to 3) are feats of one game: `trophies: [{ id: 'corner-pocket', name: 'Corner pocket', how: 'Mate with a knight in a corner', piece: 'n' }]`
+  (`piece` is the badge: p, n, b, r, q or k),
+  earned with `tally.award('corner-pocket')`. A trophy counts once a game, only for the page's player, and never in a casual game.
+  Each example lists the trophies its game earns, and at least one example must earn each trophy.
+- **`game.after(ply)`** is the board after a move: `after(ply).at('e4')` and `after(ply).pieces('white')`.
+
 [`kit.ts`](../engine/community/kit.ts) lists everything a game contains: each move's piece, squares, captures, checks,
 castling and promotion, plus the PGN headers. `game.player` is the side of the player whose page it is, so you can
 count what *they* did: `move.color === player`. It is `null` when unknown, and those games should usually be skipped.

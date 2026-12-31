@@ -95,6 +95,8 @@ function checkAll({ dir, load, kit, replay }) {
     if (analysis.ideaLink !== undefined && !(analysis.ideaBy && typeof analysis.ideaLink === 'string' &&
       analysis.ideaLink.startsWith('https://') && kit.creditLink(analysis.ideaLink))) fail('ideaLink must be an https:// page, next to ideaBy');
     if (!Number.isSafeInteger(analysis.version) || analysis.version < 1) fail('version must be 1 or more');
+    try { kit.validateExtras(analysis); } catch (error) { fail(error.message); continue; }
+    const earned = new Set();
     if (!(analysis.examples?.length >= 2)) fail('give at least 2 examples, one of them a game that should count nothing or little');
     if (!analysis.examples?.some(e => Object.keys(e.counts).length || e.record !== undefined)) fail('at least one example must count something');
 
@@ -117,10 +119,20 @@ function checkAll({ dir, load, kit, replay }) {
         if (saved.record?.value !== example.record)
           fail(`example ${i + 1} record is ${saved.record?.value}, expected ${example.record}`);
         kit.cardFor(analysis, saved, 1);
+        const awards = Object.keys(saved.awards ?? {}).sort();
+        if (JSON.stringify(awards) !== JSON.stringify([...(example.trophies ?? [])].sort()))
+          fail(`example ${i + 1} earned ${JSON.stringify(awards)}, expected ${JSON.stringify(example.trophies ?? [])}`);
+        awards.forEach(trophy => earned.add(trophy));
+        // The ranking must work for any number of games, and for a player with enough of them.
+        kit.rankFor(analysis, saved, 1);
+        kit.rankFor(analysis, saved, 1e6);
       } catch (error) {
         fail(`example ${i + 1} failed: ${error.message}`);
       }
     });
+    for (const { id: trophy } of analysis.trophies ?? []) {
+      if (!earned.has(trophy)) fail(`no example earns the trophy ${trophy}: show a game that does, and one that nearly does`);
+    }
     analyses.push(analysis);
   }
   return { analyses, failures: [...new Set(failures)] };
