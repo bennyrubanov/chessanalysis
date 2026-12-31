@@ -28,7 +28,7 @@ const LEFT_OUT = new Set([
   'maxKDRatio', 'pieceWithHighestKDRatio', 'KDRatios', 'KDRatiosValues', 'pieceWithHighestKDRatioValues', 'pieceWithHighestAvg',
   'maxAvgDistance', 'pieceWithLowestAvg', 'minAvgDistance', 'avgDistancesByPiece', 'averageNumMovesPerGameByPiece',
   'pieceHighestAverageMoves', 'highestAverageMoves', 'averagesMap', 'averagePlayerRating', 'averageRatingDiff',
-  'mostGamesPlayed', 'playerMostGames', 'playerCounts', 'you', 'community',
+  'mostGamesPlayed', 'playerMostGames', 'playerCounts', 'you', 'trophies', 'community',
 ]);
 
 function addNumbers(total, part) {
@@ -62,7 +62,7 @@ function addBatch(total, batch) {
       else if (value.distance === best.distance) best.linkArray.push(...value.linkArray);
     } else if (LEFT_OUT.has(key)) {
       // chessis.fun fills these maps in again, but expects them to be there.
-      if (value && typeof value === 'object' && !Array.isArray(value) && !['you', 'community'].includes(key)) total[key] = {};
+      if (value && typeof value === 'object' && !Array.isArray(value) && !['you', 'trophies', 'community'].includes(key)) total[key] = {};
     } else if (!LISTS.has(key)) throw new Error(`Don't know how to add ${key}`);
   }
   return total;
