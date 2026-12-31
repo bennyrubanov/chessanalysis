@@ -101,12 +101,81 @@ test('wrong examples and memory between games are reported', () => {
   for (const bad of ["ideaLink: 'https://a.com'", "ideaBy: 'Ann', ideaLink: 'a.com'", "ideaBy: 'Ann', ideaLink: 'javascript:alert(1)'", "ideaBy: 'Ann', ideaLink: 5"])
     assert.match(check(`${bad}, game(g, t) { t.count('a'); }`, two), /ideaLink must be/);
   assert.match(check("game(g, t) { t.count('a', g.moves.length); }", two), /example 2 counted {"a":2}, expected {"a":1}/);
+  const trophy = "trophies: [{ id: 'first', name: 'First', how: 'Open with the king pawn' }], game(g, t) { t.count('a'); if (g.moves[0].to === 'e4') t.award('first'); }";
+  assert.equal(check(trophy, "[{ moves: '1. e4', counts: { a: 1 }, trophies: ['first'] }, { moves: '1. d4 d5', counts: { a: 1 } }]"), '');
+  assert.match(check(trophy, two), /example 1 earned \["first"\], expected \[\]/);
+  assert.match(check(trophy, "[{ moves: '1. c4', counts: { a: 1 } }, { moves: '1. d4 d5', counts: { a: 1 } }]"), /no example earns the trophy first/);
+  assert.match(check("rank: { label: 'x', value: () => -1 }, game(g, t) { t.count('a'); }", two), /rank\.value must return/);
+  assert.match(check("rank: { label: '', value: () => 1 }, game(g, t) { t.count('a'); }", two), /rank needs/);
+  assert.equal(check("rank: { label: 'per game', value: totals => totals.get('a') / totals.games }, game(g, t) { t.count('a'); if (g.after(1)) t.record(g.after(1).pieces('white').length); }",
+    "[{ moves: '1. e4', counts: { a: 1 }, record: 16 }, { moves: '1. d4 d5', counts: { a: 1 }, record: 16 }]"), '');
   fs.writeFileSync(path.join(dir, 'x.ts'), `const seen = []; export default { id: 'x', title: 'T', description: 'D', author: 'a', version: 1,
     game(g, t) { seen.push(1); t.count('a', seen.length); }, show() { return null; },
     examples: [{ moves: '1. e4', counts: { a: 1 } }, { moves: '1. d4', counts: { a: 2 } }] };`);
   delete require.cache[path.join(dir, 'x.ts')];
   assert.match(checkAll({ dir, load: require, kit, replay }).failures.join('\n'), /counted/);
   fs.rmSync(dir, { recursive: true });
+});
+
+test('an analysis can read the board after any move', () => {
+  const game = play('1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. O-O');
+  const last = game.after(game.moves.length);
+  assert.deepEqual(last.at('g1'), { piece: 'king', color: 'white', id: 'K', square: 'g1' });
+  assert.deepEqual(last.at('f1'), { piece: 'rook', color: 'white', id: 'RH', square: 'f1' });
+  assert.equal(last.at('e1'), null);
+  assert.equal(last.at('z9'), null);
+  assert.equal(last.pieces().length, 32);
+  assert.equal(last.pieces('black').length, 16);
+  assert.equal(game.after(1).at('e4').id, 'PE');
+  assert.equal(game.after(1).at('e5'), null, 'each move has its own position');
+  for (const ply of [0, -1, 1.5, 99, NaN]) assert.equal(game.after(ply), null);
+  assert.equal(game.after(1), game.after(1), 'built once');
+  assert.throws(() => { 'use strict'; last.at('g1').square = 'a1'; }, TypeError);
+  assert.throws(() => { 'use strict'; last.pieces().push(1); }, TypeError);
+});
+
+test('trophies are awarded once a game, add up, and only in rated games with a known side', () => {
+  const mates = analysis(({ moves }, t) => { if (moves.at(-1)?.mate) { t.award('fast'); t.award('fast'); } },
+    { trophies: [{ id: 'fast', name: 'Fast', how: 'Mate quickly' }, { id: 'never', name: 'Never', how: 'Do the impossible' }] });
+  const mate = site => play('1. f3 e5 2. g4 Qh4#', { PlayerSide: 'black', Site: 'https://lichess.org/' + site });
+  const one = batch([mates], [mate('a'), play('1. e4', { PlayerSide: 'white' })]);
+  assert.deepEqual(one.sample.awards, { fast: { times: 1, link: 'https://lichess.org/a' } });
+  const merged = kit.mergeRuns([one, batch([mates], [mate('b'), mate('c')]), batch([mates], [play('1. d4', { PlayerSide: 'white' })])]);
+  assert.deepEqual(merged.sample.awards, { fast: { times: 3, link: 'https://lichess.org/a' } });
+  assert.deepEqual(kit.trophiesFor(mates, merged.sample).map(({ id, times }) => [id, times]), [['fast', 3], ['never', 0]]);
+  assert.equal(kit.trophiesFor(mates, { ...merged.sample, version: 2 }), null, 'another version never looked');
+  assert.equal(kit.trophiesFor(mates, undefined), null);
+  assert.equal(kit.trophiesFor(analysis(() => {}), merged.sample), null);
+
+  const unknown = play('1. f3 e5 2. g4 Qh4#');
+  const casual = play('1. f3 e5 2. g4 Qh4#', { PlayerSide: 'black', Event: 'Casual Blitz game' });
+  assert.equal(batch([mates], [unknown, casual]).sample.awards, undefined);
+
+  const errors = [];
+  batch([analysis((g, t) => t.award('other'), { id: 'wrong', trophies: [{ id: 'fast', name: 'Fast', how: 'Mate quickly' }] }),
+    analysis((g, t) => t.award('fast'), { id: 'none' })], [mate('d')], errors);
+  assert.deepEqual(errors, ['wrong', 'none']);
+});
+
+test('a ranking needs enough games and a real number', () => {
+  const rate = analysis((g, t) => t.count('n'), { rank: { label: 'things per game', value: totals => totals.get('n') / totals.games } });
+  const saved = { version: 1, counts: { n: 60 } };
+  assert.deepEqual(kit.rankFor(rate, saved, 30), { value: 2, label: 'things per game' });
+  assert.equal(kit.rankFor(rate, saved, 29), null);
+  assert.equal(kit.rankFor({ ...rate, rank: { ...rate.rank, minGames: 100 } }, saved, 99), null);
+  assert.equal(kit.rankFor(rate, { ...saved, version: 2 }, 30), null);
+  assert.equal(kit.rankFor(analysis(() => {}), saved, 30), null);
+  assert.equal(kit.rankFor({ ...rate, rank: { label: 'x', value: () => null } }, saved, 30), null);
+  for (const bad of [NaN, Infinity, -1, '3']) assert.throws(() => kit.rankFor({ ...rate, rank: { label: 'x', value: () => bad } }, saved, 30));
+
+  const extras = extra => () => kit.validateExtras(analysis(() => {}, extra));
+  assert.doesNotThrow(extras({}));
+  assert.doesNotThrow(extras({ rank: rate.rank, trophies: [{ id: 'corner-pocket', name: 'Corner pocket', how: 'Mate in a corner' }] }));
+  for (const rank of [{ label: 'x' }, { label: '', value() {} }, { label: 'x'.repeat(41), value() {} }, { label: 'x', value() {}, minGames: 0 }])
+    assert.throws(extras({ rank }));
+  const trophy = { id: 'ok', name: 'Ok', how: 'Do it' };
+  for (const trophies of [[], [trophy, trophy], [{ ...trophy, id: 'Not Ok' }], [{ ...trophy, id: 'constructor-' }], [{ ...trophy, name: '' }],
+    [{ ...trophy, how: 'x'.repeat(71) }], [1, 2, 3, 4].map(n => ({ ...trophy, id: 'ok' + n }))]) assert.throws(extras({ trophies }));
 });
 
 test("a game knows which side the page's player had", () => {
