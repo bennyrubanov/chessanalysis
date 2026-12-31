@@ -1,7 +1,10 @@
 import type { Side } from './metrics/metric';
 import { mergeCheckmates } from './metrics/checkmates';
+import { rivalsFrom } from './metrics/opponents';
 import { mergeOutcomes } from './metrics/outcomes';
+import { mergeSwings } from './metrics/swings';
 import { PLAYER_STATS_VERSION } from './playerStats';
+import { mergeReplays } from './replays';
 
 const SIDES: Side[] = ['white', 'black'];
 /** A tie can list every game. The pages show a few, and a saved page may not pass 1 MiB. */
@@ -19,7 +22,8 @@ export function mergePlayerStats(
   addPieces: (total: { data: Record<string, any> }, part: { data: Record<string, any> }) => void,
 ) {
   if (!parts.length || !parts.every(part => part?.version === PLAYER_STATS_VERSION)) return undefined;
-  const { openings: _openings, outcomes: _outcomes, checkmates: _checkmates, ...rest } = parts[0];
+  const { openings: _openings, outcomes: _outcomes, checkmates: _checkmates, replays: _replays, swings: _swings,
+    opponents: _opponents, rivals: _rivals, ...rest } = parts[0];
   const you = empty(rest);
   // Opening names come from game text, so they never become object keys here.
   const openings = new Map<string, Record<Side, number[]>>();
@@ -50,6 +54,13 @@ export function mergePlayerStats(
   if (outcomes) you.outcomes = outcomes;
   const checkmates = mergeCheckmates(parts.map(part => part.checkmates));
   if (checkmates) you.checkmates = checkmates;
+  const replays = mergeReplays(parts.map(part => part.replays), { walk: you.distanceThatPieceMovedInTheGame, streak: you.maxKillStreak });
+  if (Object.keys(replays).length) you.replays = replays;
+  const swings = mergeSwings(parts.map(part => part.swings));
+  if (swings) you.swings = swings;
+  // Only the few rivals that are shown are kept: a long history has thousands of opponents.
+  const rivals = rivalsFrom(parts.map(part => part.opponents));
+  if (rivals) you.rivals = rivals;
   delete you.averagesMap; // The same numbers as averageNumMovesPerGameByPiece.
   for (const key of TIED) you[key] = you[key].slice(0, MAX_TIES);
   you.gameMaxCollectiveDistance.linkArray = you.gameMaxCollectiveDistance.linkArray.slice(0, MAX_TIES);
