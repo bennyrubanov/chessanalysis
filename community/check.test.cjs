@@ -219,4 +219,12 @@ test('the comment shows changed cards only and never repeats raw text', () => {
   assert.equal(commentFor(JSON.stringify([entry]), []), null);
   assert.throws(() => commentFor(JSON.stringify([{ ...entry, card: { kind: 'html' } }]), ['mine']));
   assert.throws(() => commentFor(JSON.stringify([{ ...entry, title: 'x'.repeat(51) }]), ['mine']));
+  const extras = { trophies: [{ name: 'Corner @pocket', how: 'Mate in a corner', times: 2 }], rank: { label: 'corner mates', value: 1.5 } };
+  const more = commentFor(JSON.stringify([{ ...entry, ...extras }]), ['mine']);
+  assert.match(more, /\| Corner  pocket \| Mate in a corner \| 2 \|/);
+  assert.match(more, /Ranks players by corner mates: \*\*1\.5\*\* for these games\./);
+  assert.match(commentFor(JSON.stringify([{ ...entry, rank: { label: 'corner mates', value: null } }]), ['mine']), /These games give nothing to rank\./);
+  for (const bad of [{ trophies: 'x' }, { trophies: [1, 2, 3, 4].map(() => extras.trophies[0]) }, { trophies: [{ ...extras.trophies[0], times: -1 }] },
+    { trophies: [{ ...extras.trophies[0], name: 'x'.repeat(25) }] }, { rank: { label: 'x', value: '9' } }, { rank: { label: '', value: 1 } }])
+    assert.throws(() => commentFor(JSON.stringify([{ ...entry, ...bad }]), ['mine']), JSON.stringify(bad));
 });

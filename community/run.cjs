@@ -58,6 +58,11 @@ async function main() {
         const card = kit.cardFor({ id, ...analysis }, saved[id], list.length);
         const entry = { id, title, description, author, card };
         if (saved[id].record) entry.record = saved[id].record.value;
+        const trophies = kit.trophiesFor({ id, ...analysis }, saved[id]);
+        if (trophies) entry.trophies = trophies.map(({ name, how, times }) => ({ name, how, times }));
+        const rank = kit.rankFor({ id, ...analysis }, saved[id], list.length);
+        if (rank) entry.rank = rank;
+        else if (analysis.rank) entry.rank = { label: analysis.rank.label, value: null };
         cards.push(entry);
         out.push(...cardMarkdown(entry), '');
       } catch (error) { failures.push(`${id}: ${error.message}`); }
