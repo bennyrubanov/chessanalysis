@@ -1,0 +1,74 @@
+name: Security check
+
+# Once a day: does any installed package have a known problem? How it works: docs/SECURITY-CHECK.md.
+on:
+  schedule:
+    - cron: '40 9 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: security-check
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      plan: ${{ steps.plan.outputs.plan }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: plan
+        name: Look for security warnings
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/out"
+          plan=$(node scripts/security-check.cjs plan "$RUNNER_TEMP/out")
+          echo "plan=$plan" | tee -a "$GITHUB_OUTPUT"
+      - if: steps.plan.outputs.plan == 'fix'
+        name: Move to patched versions and run every check
+        run: |
+          node scripts/security-check.cjs fix || test $? -eq 1 # 1 means some warnings are left
+          failed=''
+          npm ci --ignore-scripts || failed="$failed,install"
+          npm test || failed="$failed,tests"
+          npm run community || failed="$failed,community analyses"
+          node scripts/security-check.cjs text "$RUNNER_TEMP/out" "$failed"
+      - if: steps.plan.outputs.plan == 'fix' || steps.plan.outputs.plan == 'close'
+        uses: actions/upload-artifact@v4
+        with:
+          name: security
+          path: ${{ runner.temp }}/out
+          retention-days: 3
+
+  # Can write to the repository, so it runs no code from the new packages.
+  publish:
+    needs: check
+    if: needs.check.outputs.plan == 'fix' || needs.check.outputs.plan == 'close'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: security
+          path: ${{ runner.temp }}/out
+      - run: node scripts/security-check.cjs publish "$RUNNER_TEMP/out"
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -13,8 +13,6 @@
     "url": "https://github.com/ebemunk/chess-dataviz"
   },
   "dependencies": {
-    "colors": "^1.1.2",
-    "lodash": "^3.10.1",
-    "request": "^2.65.0"
+    "lodash": "^4.18.1"
   }
 }
