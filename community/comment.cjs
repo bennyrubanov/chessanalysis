@@ -12,6 +12,10 @@ const short = (value, max) => {
   if (typeof value !== 'string' || !value || value.length > max) throw new Error('Unexpected text in cards.json');
   return value;
 };
+const count = value => {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw new Error('Unexpected number in cards.json');
+  return value;
+};
 
 function commentFor(json, changed) {
   const cards = JSON.parse(json);
@@ -23,6 +27,11 @@ function commentFor(json, changed) {
     const card = entry.card && validateCard(entry.card);
     const safe = { title: short(entry.title, 50), description: short(entry.description, 160), author: short(entry.author, 39), card };
     if (typeof entry.record === 'number' && Number.isFinite(entry.record)) safe.record = entry.record;
+    if (entry.trophies !== undefined) {
+      if (!Array.isArray(entry.trophies) || entry.trophies.length > 3) throw new Error('Unexpected trophies in cards.json');
+      safe.trophies = entry.trophies.map(t => ({ name: short(t?.name, 24), how: short(t?.how, 70), times: count(t?.times) }));
+    }
+    if (entry.rank !== undefined) safe.rank = { label: short(entry.rank?.label, 40), value: entry.rank.value === null ? null : count(entry.rank.value) };
     if (card) lines.push(`![${plain(safe.title)}](${pictureUrl(safe)})`, '');
     lines.push('<details><summary>Numbers</summary>', '', ...cardMarkdown(safe), '', '</details>', '');
     shown++;
