@@ -43,11 +43,24 @@ export const TROPHY_IDS = [
 
 export type TrophyId = (typeof TROPHY_IDS)[number];
 
-/** Raise when what earns a trophy changes, so older batches are never added to newer ones. */
+/**
+ * Raise when a trophy is added or what earns one changes, and give that trophy the new number in TROPHY_SINCE.
+ * Every other trophy keeps what older results found, so adding one never takes the rest away.
+ */
 export const TROPHY_VERSION = 1;
+
+/** The version each trophy was added in, or last changed in. A trophy not listed here is from version 1. */
+export const TROPHY_SINCE: Partial<Record<TrophyId, number>> = {};
+
+export interface TrophyRules {
+  version: number;
+  since: Partial<Record<string, number>>;
+}
+const CURRENT: TrophyRules = { version: TROPHY_VERSION, since: TROPHY_SINCE };
 
 /** Saved with a player's results as `trophies`. Trophies not found are left out. */
 export interface SavedTrophies {
+  /** The TROPHY_VERSION these games were counted with: every trophy from that version or earlier was looked for. */
   version: number;
   /** Rated games in which the player's side was known. */
   games: number;
@@ -258,16 +271,51 @@ export function startTrophies() {
   };
 }
 
-/** Adds batches together. Undefined when one lacks trophies or counted them differently: that total would be wrong. */
-export function mergeTrophies(parts: readonly (SavedTrophies | undefined)[]): SavedTrophies | undefined {
-  if (!parts.length || !parts.every(part => part?.version === TROPHY_VERSION)) return undefined;
-  const total: SavedTrophies = { version: TROPHY_VERSION, games: 0, found: {} };
-  for (const part of parts) {
+const own = (map: object, key: string) => Object.prototype.hasOwnProperty.call(map, key);
+
+/** Whether results counted with `version` looked for this trophy as it is defined now. */
+export function trophyChecked(version: number, id: string, rules: TrophyRules = CURRENT): boolean {
+  return version >= ((own(rules.since, id) && rules.since[id]) || 1);
+}
+
+/**
+ * Saved trophies as this engine can use them: only the trophies those games were checked for by today's rules.
+ * A trophy added or changed since is left out, which means "not looked for yet", never "not found".
+ * Undefined when nothing usable was saved.
+ */
+export function readTrophies(saved: unknown, rules: TrophyRules = CURRENT): SavedTrophies | undefined {
+  const { version, games, found } = (saved ?? {}) as Partial<SavedTrophies>;
+  if (!Number.isInteger(version) || version < 1 || !(games > 0) || !found || typeof found !== 'object') return undefined;
+  const read: SavedTrophies = { version: Math.min(version, rules.version), games, found: {} };
+  for (const id of TROPHY_IDS) {
+    const entry = own(found, id) ? found[id] : undefined;
+    if (entry?.times > 0 && trophyChecked(read.version, id, rules)) read.found[id] = { times: entry.times, link: isLink(entry.link) ? entry.link : '' };
+  }
+  return read;
+}
+
+/** The trophies these results never looked for: added, or changed, after they were counted. */
+export function trophiesNotChecked(saved: Pick<SavedTrophies, 'version'>, rules: TrophyRules = CURRENT): TrophyId[] {
+  return TROPHY_IDS.filter(id => !trophyChecked(saved.version, id, rules));
+}
+
+/**
+ * Adds batches together. The total is as old as its oldest batch: a trophy that batch never looked for is left
+ * out of the total. Undefined when a batch has no trophies at all, because that total would be wrong.
+ */
+export function mergeTrophies(parts: readonly unknown[], rules: TrophyRules = CURRENT): SavedTrophies | undefined {
+  const version = Math.min(...parts.map(part => (part as SavedTrophies | undefined)?.version ?? 0), rules.version);
+  if (!parts.length || !Number.isInteger(version) || version < 1) return undefined;
+  const total: SavedTrophies = { version, games: 0, found: {} };
+  for (const part of parts as SavedTrophies[]) {
+    if (!(part.games >= 0) || !part.found) return undefined;
     total.games += part.games;
-    for (const [id, { times, link }] of Object.entries(part.found)) {
-      const entry = (total.found[id as TrophyId] ??= { times: 0, link });
-      entry.times += times;
-      entry.link ||= link;
+    for (const id of TROPHY_IDS) {
+      const entry = own(part.found, id) ? part.found[id] : undefined;
+      if (!(entry?.times > 0) || !trophyChecked(version, id, rules)) continue;
+      const sum = (total.found[id] ??= { times: 0, link: '' });
+      sum.times += entry.times;
+      sum.link ||= isLink(entry.link) ? entry.link : '';
     }
   }
   return total.games ? total : undefined;
