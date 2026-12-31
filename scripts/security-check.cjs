@@ -5,7 +5,7 @@
 //   node scripts/security-check.cjs fix             move to patched versions within the same major version, then list
 //   node scripts/security-check.cjs plan <dir>      (daily job) audit, and print `fix`, `close` or `nothing`
 //   node scripts/security-check.cjs text <dir> <failed checks>    (daily job) write the pull request and issue texts
-//   node scripts/security-check.cjs publish <dir>   (daily job) open or update them
+//   node scripts/security-check.cjs publish <dir>   (daily job) open or update them, and merge a fix that is safe
 const { execFileSync, spawnSync } = require('node:child_process');
 const { createHash } = require('node:crypto');
 const fs = require('node:fs');
@@ -13,6 +13,7 @@ const path = require('node:path');
 
 const BRANCH = 'security-update';
 const LEVELS = ['critical', 'high', 'moderate', 'low', 'info'];
+const MIN_AGE_DAYS = 3;
 const FILES = ['package.json', 'pnpm-lock.yaml', 'package-lock.json'];
 
 /** The folders with a lockfile, and the tool that wrote it. */
@@ -127,8 +128,72 @@ function texts(before, after, failed) {
       failed.length ? `The automatic fix failed: ${failed.join(', ')}. See the pull request from \`${BRANCH}\`.` : '', '',
       after.length ? table(after) : '', '', 'What to do: `docs/SECURITY-CHECK.md`. This issue closes itself at zero.'].join('\n'),
   };
-  return { pull, issue };
+  return { pull, issue, failed };
 }
+
+/** Every version of every package a lockfile installs, and the lines that say where a package is downloaded from. */
+function readLock(file, text) {
+  const versions = new Map();
+  const add = (name, version) => versions.set(name, (versions.get(name) ?? new Set()).add(version));
+  let sources;
+  if (file.endsWith('pnpm-lock.yaml')) {
+    const packages = (text.split('\npackages:\n')[1] ?? '').split('\nsnapshots:\n')[0];
+    for (const [, name, version] of packages.matchAll(/^ {2}'?(@?[^@'\s]+)@([^':\s][^'\n]*?)'?:$/gm)) add(name, version);
+    sources = text.match(/^.*(?:tarball|repo|directory):.*$/gm) ?? [];
+  } else {
+    sources = [];
+    for (const [where, entry] of Object.entries(JSON.parse(text).packages)) {
+      if (!where) continue;
+      add(entry.name ?? where.split('node_modules/').at(-1), entry.version);
+      if (entry.link || !entry.resolved?.startsWith('https://registry.npmjs.org/')) sources.push(`${where} ${entry.resolved}`);
+    }
+  }
+  return { versions, sources: new Set(sources.map(source => source.trim())) };
+}
+
+/**
+ * Why a person should look before this fix merges, or nothing if it is safe. It reads the changed files itself, because
+ * the job that wrote them had already run code from the new packages. `before` and `after` map each file to its text.
+ * Returns the reasons and every version that is new, for the age check.
+ */
+function risks(before, after, failed) {
+  const reasons = failed.map(name => `a check failed: ${name}`);
+  const added = [];
+  for (const [file, text] of Object.entries(after)) {
+    if (path.basename(file) === 'package.json') {
+      const rest = value => { const { pnpm: { overrides, ...pnpm } = {}, ...manifest } = JSON.parse(value); return JSON.stringify([manifest, pnpm]); };
+      if (rest(before[file]) !== rest(text)) reasons.push(`${file} changes more than its overrides`);
+      continue;
+    }
+    const [old, next] = [readLock(file, before[file]), readLock(file, text)];
+    const { dependencies = {} } = JSON.parse(before[path.join(path.dirname(file), 'package.json')] ?? '{}');
+    if (!old.versions.size || !next.versions.size) reasons.push(`${file} could not be read`);
+    for (const source of next.sources) if (!old.sources.has(source)) reasons.push(`a package comes from somewhere new: ${clean(source)}`);
+    for (const [name, versions] of next.versions) {
+      const known = old.versions.get(name);
+      if (!known) reasons.push(`${name} is new`);
+      for (const version of versions) {
+        if (known?.has(version)) continue;
+        added.push([name, version]);
+        if (!known) continue;
+        const now = parts(version);
+        const same = [...known].map(parts).filter(was => line(was) === line(now));
+        if (!same.length) reasons.push(`${name} moves to a new major version, ${version}`);
+        else if (Object.hasOwn(dependencies, name) && !same.some(was => was[1] === now[1])) reasons.push(`${name}, which the code uses directly, moves to ${version}`);
+      }
+    }
+  }
+  return { reasons: [...new Set(reasons)], added };
+}
+
+/** A hijacked package is usually found and pulled within days, so a version this new waits for a person. */
+function tooNew(added, publishedAt, now = Date.now()) {
+  return added.filter(([name, version]) => !(now - Date.parse(publishedAt(name, version)) >= MIN_AGE_DAYS * 86_400_000))
+    .map(([name, version]) => `${name} ${version} is less than ${MIN_AGE_DAYS} days old, or its age is unknown`);
+}
+const publishedAt = (name, version) => {
+  try { return JSON.parse(execFileSync('npm', ['view', name, 'time', '--json'], { encoding: 'utf8', maxBuffer: 1 << 26 }))[version]; } catch { return undefined; }
+};
 
 const gh = (args, input) => execFileSync('gh', ['api', ...args], { input, encoding: 'utf8', maxBuffer: 1 << 26 });
 const repo = () => process.env.GITHUB_REPOSITORY;
@@ -144,23 +209,47 @@ function decide(warnings, pull, issue) {
   return [pull, issue].some(open => open?.body?.includes(mark)) ? 'nothing' : 'fix';
 }
 
+function merge(number, sha) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      gh(['-X', 'PUT', `repos/${repo()}/pulls/${number}/merge`, '-f', 'merge_method=squash', '-f', `sha=${sha}`]);
+      break;
+    } catch (error) {
+      if (attempt === 3) throw error;
+      spawnSync('sleep', ['15']); // GitHub needs a moment before a new pull request can merge.
+    }
+  }
+  console.log(`Merged #${number}`);
+  spawnSync('git', ['push', 'origin', '--delete', BRANCH]);
+}
+
 function publish(folder) {
   const read = name => (fs.existsSync(path.join(folder, name)) ? JSON.parse(fs.readFileSync(path.join(folder, name), 'utf8')) : null);
-  const { pull, issue } = read('texts.json') ?? {};
+  const { pull, issue, failed } = read('texts.json') ?? {};
   const send = (method, address, body) => JSON.parse(gh(['-X', method, `repos/${repo()}/${address}`, '--input', '-'], JSON.stringify(body)));
   let problem = issue;
+  let safe = false;
   if (pull) {
     const git = (...args) => execFileSync('git', args, { encoding: 'utf8' });
-    for (const { file, text } of read('files.json')) {
+    const files = read('files.json');
+    for (const { file } of files) {
       if (!FILES.includes(path.basename(file)) || path.isAbsolute(file) || file.split('/').includes('..')) throw new Error(`Unexpected file ${file}`);
-      fs.writeFileSync(file, text);
     }
+    const before = Object.fromEntries(git('ls-files', ...FILES.map(name => `*${name}`)).split('\n').filter(Boolean).map(file => [file, fs.readFileSync(file, 'utf8')]));
+    for (const { file } of files) if (!before[file]) throw new Error(`Unexpected file ${file}`);
+    const { reasons, added } = risks(before, Object.fromEntries(files.map(({ file, text }) => [file, text])), failed ?? ['unknown']);
+    const why = [...reasons, ...tooNew(added, publishedAt)];
+    safe = !why.length;
+    pull.body += `\n\n${safe ? 'Merges itself: every check passes and nothing about it is risky.'
+      : `**Needs a person before merging:**\n\n${why.slice(0, 40).map(reason => `- ${clean(reason)}`).join('\n')}${why.length > 40 ? `\n- and ${why.length - 40} more` : ''}`}`;
+    for (const { file, text } of files) fs.writeFileSync(file, text);
     git('config', 'user.name', 'github-actions'); git('config', 'user.email', '41898282+github-actions[bot]@users.noreply.github.com');
     git('switch', '-c', BRANCH); git('commit', '-am', pull.title); git('push', '--force', 'origin', BRANCH);
     const open = openPull();
     try {
       const { number } = open ? send('PATCH', `pulls/${open.number}`, pull) : send('POST', 'pulls', { ...pull, head: BRANCH, base: 'main' });
       console.log(`Pull request #${number}`);
+      if (safe) merge(number, git('rev-parse', 'HEAD').trim());
     } catch (error) {
       // The repository may not let Actions open pull requests. The fix is on the branch, so say so in the issue.
       problem = { title: 'Security warnings that need a person', body: `${pull.body}\n\nThe fix is ready on the branch \`${BRANCH}\`, but this job could not open its pull request.\n\n${issue?.body ?? ''}` };
@@ -202,7 +291,7 @@ function main([command, folder, failedText = '']) {
   if (warnings.length) process.exitCode = 1;
 }
 
-module.exports = { compare, decide, markOf, overridesFor, patchedVersions, readNpm, readPnpm, texts };
+module.exports = { compare, decide, markOf, overridesFor, patchedVersions, readLock, readNpm, readPnpm, risks, texts, tooNew };
 if (require.main === module) {
   try { main(process.argv.slice(2)); } catch (error) { console.error(error.message); process.exit(2); }
 }
